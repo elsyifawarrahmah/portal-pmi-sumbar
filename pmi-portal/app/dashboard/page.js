@@ -47,23 +47,35 @@ export default function Dashboard() {
   const [air, setAir] = useState([])
   const [donasi, setDonasi] = useState([])
   const [profil, setProfil] = useState(null)
+  const [orgSaya, setOrgSaya] = useState(null)
+  const [agt, setAgt] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => { load() }, [])
 
   async function load() {
-    const [l, a, d, u] = await Promise.all([
+    const u = await supabase.auth.getUser()
+    const uid = u.data?.user?.id
+    let p = null
+    if (uid) {
+      const r = await supabase.from('profiles').select('nama_lengkap, role, organisasi_id').eq('id', uid).maybeSingle()
+      p = r.data; setProfil(p)
+    }
+    // Operator PMI kab/kota hanya mengakses bagian Relawan
+    if (p?.role === 'operator') {
+      const [o, g] = await Promise.all([
+        p.organisasi_id ? supabase.from('pmi_organisasi').select('nama, jenis').eq('id', p.organisasi_id).maybeSingle() : Promise.resolve({ data: null }),
+        supabase.from('relawan_anggota').select('status, jenis'),
+      ])
+      setOrgSaya(o.data); setAgt(g.data || []); setLoading(false)
+      return
+    }
+    const [l, a, d] = await Promise.all([
       supabase.from('logistik').select('*, profiles(nama_lengkap)').order('created_at', { ascending: false }),
       supabase.from('distribusi_air').select('*, profiles(nama_lengkap)').order('created_at', { ascending: false }),
       supabase.from('donasi').select('*, profiles(nama_lengkap)').order('created_at', { ascending: false }),
-      supabase.auth.getUser(),
     ])
     setLogistik(l.data || []); setAir(a.data || []); setDonasi(d.data || [])
-    const uid = u.data?.user?.id
-    if (uid) {
-      const p = await supabase.from('profiles').select('nama_lengkap, role').eq('id', uid).maybeSingle()
-      setProfil(p.data || null)
-    }
     setLoading(false)
   }
 
@@ -92,7 +104,7 @@ export default function Dashboard() {
   MENU.forEach(m => {
     if (m.grup) {
       if (m.grup === 'Pengaturan' && !isAdmin) return
-      m.items.forEach(i => { if (!dipakai.has(i.href)) lain.push({ href: i.href, label: i.label.replace(' (Distribusi)', '').replace(' (MCK)', ''), ikon: m.icon }) })
+      m.items.forEach(i => { if (i.admin && !isAdmin) return; if (!dipakai.has(i.href)) lain.push({ href: i.href, label: i.label.replace(' (Distribusi)', '').replace(' (MCK)', ''), ikon: m.icon }) })
     } else if (m.href !== '/dashboard' && !dipakai.has(m.href)) lain.push({ href: m.href, label: m.label, ikon: m.icon })
   })
   const lainBerwarna = lain.map((t, i) => ({ ...t, tone: PALET[i % 6][0], pale: PALET[i % 6][1] }))
@@ -103,6 +115,40 @@ export default function Dashboard() {
       <span className="tile-label">{t.label}</span>
     </Link>
   )
+
+  if (profil?.role === 'operator') {
+    const hit = f => agt.filter(f).length
+    const tilesOp = [
+      { href: '/relawan/anggota', label: 'Anggota & Verifikasi', ikon: 'orang2', tone: '#C2570C', pale: '#FEE9D8' },
+      { href: '/relawan/pendaftaran', label: 'Pendaftaran QR', ikon: 'tumpuk', tone: '#1F5E99', pale: '#E3EBF8' },
+      { href: '/relawan', label: 'Data Relawan', ikon: 'gedung', tone: '#6B3FB5', pale: '#EBE3FB' },
+    ]
+    return (
+      <div className="app">
+        <Sidebar />
+        <div className="main">
+          <div className="beranda">
+            <div className="hero">
+              <div style={{ position: 'relative', zIndex: 1 }}>
+                <div className="hero-sapa">{sapaan()}</div>
+                <h1>Halo, {(profil?.nama_lengkap || '...').split(' ')[0]}</h1>
+                <p>Operator{orgSaya ? ` · ${orgSaya.jenis === 'provinsi' ? 'PMI Provinsi (memantau semua)' : 'PMI ' + orgSaya.nama}` : ''}</p>
+              </div>
+              <img src="/logo-pmi.png?v=3" alt="Lambang Palang Merah Indonesia" className="hero-logo" />
+            </div>
+            <div className="tiles">{tilesOp.map(kartu)}</div>
+            <h2 className="tiles-judul">Ringkasan Relawan</h2>
+            <div className="angka-grid">
+              <Angka href="/relawan/anggota" angka={loading ? '…' : agt.length.toLocaleString('id-ID')} judul="Total pendaftar" ket="Semua status" warna="#1F5E99" />
+              <Angka href="/relawan/anggota" angka={loading ? '…' : hit(r => r.status === 'menunggu').toLocaleString('id-ID')} judul="Menunggu verifikasi" ket="Perlu ditinjau" warna="#B7791F" />
+              <Angka href="/relawan/anggota" angka={loading ? '…' : hit(r => r.status === 'aktif').toLocaleString('id-ID')} judul="Relawan aktif" ket="Sudah disetujui" warna="#2D6A4F" />
+              <Angka href="/relawan/anggota" angka={loading ? '…' : hit(r => r.jenis.startsWith('pmr')).toLocaleString('id-ID')} judul="PMR" ket="Mula, Madya, Wira" warna="#C8102E" />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="app">

@@ -1,0 +1,162 @@
+'use client'
+// Pembuat kode QR pendaftaran relawan (PMR, KSR, TSR, DDS) + poster A4 siap cetak.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import QRCode from 'qrcode'
+import { createClient } from '@/lib/supabase-browser'
+import Sidebar from '@/components/Sidebar'
+import { JENIS_RELAWAN, labelJenis, urlDaftar } from '@/lib/relawan'
+
+const PW = 794, PH = 1123 // A4 pada 96 dpi
+
+export default function PendaftaranQR() {
+  const supabase = createClient()
+  const [orgs, setOrgs] = useState([])
+  const [profil, setProfil] = useState(null)
+  const [muat, setMuat] = useState(true)
+  const [slug, setSlug] = useState('')
+  const [jenis, setJenis] = useState('')
+  const [asal, setAsal] = useState('')
+  const [qr, setQr] = useState('')
+  const [origin, setOrigin] = useState('')
+  const [pesan, setPesan] = useState('')
+  const [sibuk, setSibuk] = useState(false)
+  const [lebar, setLebar] = useState(520)
+  const wadah = useRef(null)
+  const poster = useRef(null)
+
+  useEffect(() => {
+    setOrigin(window.location.origin)
+    ;(async () => {
+      const { data: u } = await supabase.auth.getUser()
+      let p = null
+      if (u?.user) { const r = await supabase.from('profiles').select('role, organisasi_id').eq('id', u.user.id).maybeSingle(); p = r.data }
+      const { data: o } = await supabase.from('pmi_organisasi').select('id, slug, nama, jenis, urut').order('urut')
+      setProfil(p); setOrgs(o || [])
+      const milik = (o || []).find(x => x.id === p?.organisasi_id)
+      // Admin: mulai dari PMI kab/kota pertama (bukan Provinsi), operator: otomatis PMI-nya sendiri
+      const awal = (o || []).find(x => x.jenis !== 'provinsi') || (o || [])[0]
+      setSlug(milik ? milik.slug : awal?.slug || '')
+      setMuat(false)
+    })()
+  }, [])
+
+  useEffect(() => {
+    if (!wadah.current) return
+    const ro = new ResizeObserver(([e]) => setLebar(e.contentRect.width))
+    ro.observe(wadah.current); return () => ro.disconnect()
+  }, [])
+
+  const orgMilik = orgs.find(o => o.id === profil?.organisasi_id)
+  // Operator PMI kab/kota hanya boleh membuat QR untuk PMI-nya sendiri
+  const terkunci = profil?.role === 'operator' && orgMilik && orgMilik.jenis !== 'provinsi'
+  const org = orgs.find(o => o.slug === slug)
+  const tautan = org && origin ? urlDaftar(origin, org.slug, jenis, asal) : ''
+
+  useEffect(() => {
+    let batal = false
+    if (!tautan) { setQr(''); return }
+    QRCode.toDataURL(tautan, { margin: 1, width: 720, errorCorrectionLevel: 'M', color: { dark: '#1B1715', light: '#FFFFFF' } }).then(u => { if (!batal) setQr(u) })
+    return () => { batal = true }
+  }, [tautan])
+
+  const skala = Math.min(1, lebar / PW) || 0.5
+  const judulJenis = jenis ? labelJenis(jenis) : 'PMR  ·  KSR  ·  TSR  ·  DDS'
+  const info = t => { setPesan(t); clearTimeout(info.t); info.t = setTimeout(() => setPesan(''), 4500) }
+  const nama = org ? `${slug}-${jenis || 'semua'}` : 'qr'
+
+  async function unduh() {
+    setSibuk(true)
+    try {
+      const { toPng } = await import('html-to-image')
+      const url = await toPng(poster.current, { pixelRatio: 3, cacheBust: true, backgroundColor: '#ffffff' })
+      const a = document.createElement('a'); a.href = url; a.download = `qr-daftar-relawan-${nama}.png`; a.click()
+      info('Poster QR berhasil diunduh.')
+    } catch (e) { info('Gagal membuat gambar: ' + (e.message || e)) }
+    setSibuk(false)
+  }
+  async function salin() { try { await navigator.clipboard.writeText(tautan); info('Tautan disalin.') } catch { info('Gagal menyalin. Salin tautan di kotak secara manual.') } }
+  const teksWa = org ? `Pendaftaran relawan ${judulJenis} PMI ${org.nama}${asal ? ' (' + asal + ')' : ''}. Daftar lewat tautan ini: ${tautan}` : ''
+
+  const cssCetak = `@page{size:A4 portrait;margin:0}
+  @media print{html,body{background:#fff !important;margin:0 !important}
+    body *{visibility:hidden !important}
+    .qr-cetak,.qr-cetak *{visibility:visible !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .qr-cetak{position:fixed !important;left:0;top:0;width:210mm !important;height:297mm !important;overflow:hidden;box-shadow:none !important;border-radius:0 !important}
+    .qr-skala{transform:scale(${(210 / 25.4 * 96) / PW}) !important;transform-origin:top left !important}}`
+
+  return (
+    <div className="app">
+      <style>{cssCetak}</style>
+      <Sidebar />
+      <div className="main">
+        <div className="topbar qr-tutup"><div><h1>Pendaftaran Relawan lewat QR</h1>
+          <p className="desc">Cetak atau bagikan kode QR. Siswa atau calon relawan cukup memindai dengan kamera HP, mengisi formulir, lalu datanya masuk ke menu Anggota &amp; Verifikasi.</p></div></div>
+
+        {muat ? <div className="kosong qr-tutup">Memuat…</div> : orgs.length === 0 ? <div className="kosong qr-tutup">Data organisasi PMI belum ada. Jalankan supabase-migrasi-organisasi.sql dan supabase-migrasi-relawan-pendaftaran.sql di Supabase.</div> : (
+          <div className="qr-grid">
+            <div className="qr-kontrol qr-tutup">
+              <label>PMI
+                <select value={slug} onChange={e => setSlug(e.target.value)} disabled={terkunci}>
+                  {orgs.map(o => <option key={o.slug} value={o.slug}>PMI {o.nama}</option>)}
+                </select>
+                {terkunci && <small>Akun operator hanya dapat membuat kode QR untuk PMI sendiri.</small>}
+              </label>
+              <div className="qr-label">Untuk siapa kode ini?</div>
+              <div className="qr-chips">
+                <button type="button" className={!jenis ? 'on' : ''} onClick={() => setJenis('')}>Semua (pendaftar memilih)</button>
+                {JENIS_RELAWAN.map(([k, n]) => <button type="button" key={k} className={jenis === k ? 'on' : ''} onClick={() => setJenis(k)}>{n}</button>)}
+              </div>
+              <label>Nama sekolah / instansi <em>(opsional, otomatis terisi di formulir)</em>
+                <input value={asal} onChange={e => setAsal(e.target.value)} maxLength={150} placeholder="Contoh: SMAN 1 Padang" />
+              </label>
+              <label>Tautan pendaftaran
+                <textarea readOnly rows={3} value={tautan} onFocus={e => e.target.select()} />
+              </label>
+              <div className="qr-aksi">
+                <button className="btn btn-primary" onClick={unduh} disabled={sibuk || !qr}>{sibuk ? 'Membuat gambar…' : 'Unduh Poster QR (PNG)'}</button>
+                <button className="btn btn-ghost" onClick={() => window.print()} disabled={!qr}>Cetak Poster (A4)</button>
+                <button className="btn btn-ghost" onClick={salin}>Salin Tautan</button>
+                <a className="btn btn-ghost" href={'https://wa.me/?text=' + encodeURIComponent(teksWa)} target="_blank" rel="noreferrer">Kirim lewat WhatsApp</a>
+                <a className="btn btn-ghost" href={tautan} target="_blank" rel="noreferrer">Coba Formulir</a>
+              </div>
+              {pesan && <div className="poster-pesan" role="status">{pesan}</div>}
+              <p className="poster-bantu">Tips: buat satu kode per sekolah (isi nama sekolahnya) supaya data pendaftar langsung terkelompok per sekolah. Untuk mencetak, atur margin ke <b>Tidak ada</b> dan centang <b>Grafik latar belakang</b>.</p>
+            </div>
+
+            <div ref={wadah} className="qr-pratinjau">
+              <div className="qr-cetak" style={{ width: PW * skala, height: PH * skala }}>
+                <div className="qr-skala" style={{ width: PW, height: PH, transform: `scale(${skala})`, transformOrigin: 'top left' }}>
+                  <div ref={poster} style={{ width: PW, height: PH, background: '#fff', position: 'relative', overflow: 'hidden', fontFamily: "'Space Grotesk','Inter','Segoe UI',Arial,sans-serif", color: '#1B1715', boxSizing: 'border-box' }}>
+                    <div style={{ background: 'linear-gradient(135deg,#C8102E,#9E0C24)', color: '#fff', height: 250, padding: '40px 56px', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 28 }}>
+                      <img src="/logo-pmi.png?v=3" alt="" style={{ width: 118, height: 118, objectFit: 'contain' }} />
+                      <div><div style={{ fontSize: 22, fontWeight: 700, letterSpacing: '.12em', opacity: .9 }}>PALANG MERAH INDONESIA</div>
+                        <div style={{ fontSize: 50, fontWeight: 800, lineHeight: 1.05, marginTop: 6 }}>PMI {org?.nama || ''}</div></div>
+                    </div>
+                    <div style={{ textAlign: 'center', marginTop: 44 }}>
+                      <div style={{ fontSize: 66, fontWeight: 800, color: '#8C0F24', lineHeight: 1 }}>DAFTAR RELAWAN</div>
+                      <div style={{ display: 'inline-block', marginTop: 16, background: '#FDECEE', color: '#C8102E', fontSize: 30, fontWeight: 800, padding: '8px 28px', borderRadius: 99 }}>{judulJenis}</div>
+                      {asal.trim() ? <div style={{ marginTop: 12, fontSize: 26, fontWeight: 700, color: '#4A403C' }}>{asal.trim()}</div> : null}
+                    </div>
+                    <div style={{ margin: '34px auto 0', width: 500, height: 500, border: '10px solid #C8102E', borderRadius: 34, padding: 14, boxSizing: 'border-box', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      {qr ? <img src={qr} alt="Kode QR pendaftaran" style={{ width: 460, height: 460, display: 'block' }} /> : null}
+                    </div>
+                    <div style={{ textAlign: 'center', marginTop: 22, fontSize: 28, fontWeight: 800 }}>Scan dengan kamera HP</div>
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: 22, marginTop: 24, padding: '0 40px' }}>
+                      {['Buka kamera HP', 'Arahkan ke kode QR', 'Isi formulir lalu kirim'].map((t, i) => (
+                        <div key={t} style={{ flex: 1, textAlign: 'center' }}>
+                          <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#C8102E', color: '#fff', fontSize: 28, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 8px' }}>{i + 1}</div>
+                          <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>{t}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, background: '#8C0F24', color: '#fff', textAlign: 'center', padding: '16px 24px', fontSize: 18, fontWeight: 600, letterSpacing: '.02em' }}>Data pendaftar hanya dapat dilihat pengurus PMI yang berwenang</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

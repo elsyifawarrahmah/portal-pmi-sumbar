@@ -26,8 +26,10 @@ export async function middleware(request) {
 
   const { data: { user } } = await supabase.auth.getUser()
   const isLoginPage = request.nextUrl.pathname === '/login'
+  // Halaman pendaftaran relawan (dibuka lewat QR) harus bisa diakses tanpa login
+  const isPublic = request.nextUrl.pathname === '/daftar' || request.nextUrl.pathname.startsWith('/daftar/')
 
-  if (!user && !isLoginPage) {
+  if (!user && !isLoginPage && !isPublic) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
   if (user && isLoginPage) {

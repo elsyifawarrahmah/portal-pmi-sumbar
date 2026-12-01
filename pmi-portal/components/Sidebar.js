@@ -30,7 +30,12 @@ export const MENU = [
   { href: '/dashboard', label: 'Dashboard', icon: 'home' },
   { href: '/infografis', label: 'Infografis Bencana', icon: 'peta' },
   { href: '/organisasi', label: 'Organisasi', icon: 'gedung' },
-  { href: '/relawan', label: 'Relawan', icon: 'orang2' },
+  { grup: 'Relawan', icon: 'orang2', items: [
+    { href: '/relawan', label: 'Data Relawan' },
+    { href: '/relawan/anggota', label: 'Anggota & Verifikasi' },
+    { href: '/relawan/pendaftaran', label: 'Pendaftaran QR' },
+    { href: '/relawan/operator', label: 'Operator', admin: true },
+  ] },
   { grup: 'Logistik', icon: 'paket', items: [
     { href: '/logistik', label: 'Logistik Barang Masuk' },
     { href: '/pengadaan', label: 'Pengadaan Barang' },
@@ -68,6 +73,10 @@ export default function Sidebar() {
   const grupAktif = MENU.find(x => x.grup && x.items.some(i => i.href === path))?.grup
   const [buka, setBuka] = useState(grupAktif ? [grupAktif] : [])
   const navRef = useRef(null)
+  const [peranSaya, setPeranSaya] = useState('')
+  // Operator PMI kab/kota hanya mengakses bagian Relawan; menu "Operator" khusus admin
+  const menuTampil = (peranSaya === 'operator' ? MENU.filter(m => m.href === '/dashboard' || m.grup === 'Relawan') : MENU)
+    .map(m => m.grup ? { ...m, items: m.items.filter(i => !i.admin || peranSaya === 'admin') } : m)
 
   // Ingat posisi scroll menu & status menu tertutup antar halaman, pastikan menu aktif terlihat
   useIsoLayoutEffect(() => {
@@ -107,6 +116,15 @@ export default function Sidebar() {
   }, [])
 
   useEffect(() => {
+    (async () => {
+      const { data: u } = await supabase.auth.getUser()
+      if (!u?.user) return
+      const { data: pr } = await supabase.from('profiles').select('role').eq('id', u.user.id).maybeSingle()
+      setPeranSaya(pr?.role || '')
+    })()
+  }, [])
+
+  useEffect(() => {
     // catat "terakhir online" tiap 30 detik selagi aplikasi terbuka
     async function ping() {
       const { data: userData } = await supabase.auth.getUser()
@@ -140,7 +158,7 @@ export default function Sidebar() {
         <div style={{fontSize:10.5,opacity:.65,marginTop:10,letterSpacing:'.03em',textTransform:'uppercase'}}>Portal Data Digital</div>
       </div>
       <div className="nav" ref={navRef} onScroll={e => { try { sessionStorage.setItem('navScroll', String(e.currentTarget.scrollTop)) } catch (err) {} }}>
-        {MENU.map(m => m.grup ? (
+        {menuTampil.map(m => m.grup ? (
           <div key={m.grup} className={`nav-group${buka.includes(m.grup) ? ' open' : ''}${m.grup === grupAktif ? ' has-active' : ''}`}>
             <button type="button" className="nav-group-btn" onClick={() => toggleGrup(m.grup)} aria-expanded={buka.includes(m.grup)}>
               <Ikon nama={m.icon} /><span>{m.grup}</span><span className="chev">▸</span>
