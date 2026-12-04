@@ -62,3 +62,24 @@ Supaya ada 1 orang yang bisa hapus data (yang lain hanya bisa tambah/edit):
 
 ## Kalau ada yang error / bingung
 Balik ke chat Claude ini, screenshot error-nya, dan tanya lagi — saya bantu troubleskan.
+
+---
+
+## BAGIAN 5 — Penguatan pendaftaran relawan (QR, wali, operator) — wajib berurutan
+
+Lakukan **urutan ini**, jangan dibalik (kode baru butuh database baru):
+
+1. **Supabase → SQL Editor → New query** → tempel isi `supabase-migrasi-relawan-penguatan.sql` → **Run**. Aman diulang.
+2. Setelah sukses, **merge Pull Request** `relawan-penguatan` di GitHub (Vercel otomatis deploy).
+3. Buka **Relawan → Pendaftaran QR** → buat kode QR baru per sekolah/instansi. **Kode QR lama (tautan tanpa `?k=`) tidak lagi berlaku**, jadi cetak ulang poster bila sudah terlanjur dibagikan.
+4. Periksa pengaman tabel (opsional tapi disarankan):
+   ```sql
+   select * from public.pd_cek_pengaman() where not rls_aktif or not pengaman_operator;
+   ```
+   Hasil kosong = semua tabel aman dari operator. Tabel baru otomatis dipasangi pengaman; kalau pesan "Pengaman otomatis ... TIDAK terpasang" muncul saat menjalankan SQL, jalankan `select public.pd_pasang_pengaman_operator();` setiap menambah tabel.
+
+Yang berubah:
+- **Kode QR bisa ditutup, diberi masa berlaku, dan diberi kuota** (Relawan → Pendaftaran QR). QR yang ditutup/kedaluwarsa/penuh tidak bisa dipakai mendaftar.
+- **Pendaftar di bawah 18 tahun** (dan semua pendaftar PMR) wajib mengisi tanggal lahir, nama + HP orang tua/wali (HP harus beda dari HP pendaftar), dan mencentang persetujuan orang tua/wali. Status persetujuan terlihat di detail pendaftar dan di Excel.
+- **Operator kota/kabupaten dapat menambah operator untuk PMI-nya sendiri; operator Provinsi untuk PMI mana pun.** Mengubah peran akun tetap khusus admin. Tombol ini tetap butuh `SUPABASE_SERVICE_ROLE_KEY` di Vercel.
+- **Daftar anggota dimuat per halaman (50 data)**, dengan pencarian dan filter di server, sehingga tetap cepat walau pendaftarnya ribuan. Unduh Excel mengambil semua data yang tersaring.

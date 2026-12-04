@@ -34,7 +34,7 @@ export const MENU = [
     { href: '/relawan', label: 'Data Relawan' },
     { href: '/relawan/anggota', label: 'Anggota & Verifikasi' },
     { href: '/relawan/pendaftaran', label: 'Pendaftaran QR' },
-    { href: '/relawan/operator', label: 'Operator', admin: true },
+    { href: '/relawan/operator', label: 'Operator', pengelola: true },
   ] },
   { grup: 'Logistik', icon: 'paket', items: [
     { href: '/logistik', label: 'Logistik Barang Masuk' },
@@ -74,9 +74,9 @@ export default function Sidebar() {
   const [buka, setBuka] = useState(grupAktif ? [grupAktif] : [])
   const navRef = useRef(null)
   const [peranSaya, setPeranSaya] = useState('')
-  // Operator PMI kab/kota hanya mengakses bagian Relawan; menu "Operator" khusus admin
+  // Operator PMI kab/kota hanya mengakses bagian Relawan; menu "Operator" untuk admin dan operator (operator hanya menambah operator PMI-nya)
   const menuTampil = (peranSaya === 'operator' ? MENU.filter(m => m.href === '/dashboard' || m.grup === 'Relawan') : MENU)
-    .map(m => m.grup ? { ...m, items: m.items.filter(i => !i.admin || peranSaya === 'admin') } : m)
+    .map(m => m.grup ? { ...m, items: m.items.filter(i => !i.pengelola || peranSaya === 'admin' || peranSaya === 'operator') } : m)
 
   // Ingat posisi scroll menu & status menu tertutup antar halaman, pastikan menu aktif terlihat
   useIsoLayoutEffect(() => {

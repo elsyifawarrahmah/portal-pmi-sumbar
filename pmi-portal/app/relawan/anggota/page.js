@@ -1,7 +1,8 @@
 'use client'
 // Anggota relawan yang mendaftar (lewat QR atau manual): monitor, verifikasi, dan ekspor.
 // Operator hanya melihat/mengelola relawan PMI-nya; admin dan operator Provinsi memantau semua PMI.
-import { useEffect, useMemo, useState } from 'react'
+// Data dimuat per halaman (50 per halaman) dengan penyaringan di server, jadi tetap ringan walau pendaftarnya ribuan.
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase-browser'
 import Sidebar from '@/components/Sidebar'
@@ -9,11 +10,20 @@ import { JENIS_RELAWAN, labelJenis, STATUS_RELAWAN } from '@/lib/relawan'
 
 const waLink = hp => { const d = String(hp || '').replace(/[^0-9]/g, ''); return d ? 'https://wa.me/' + (d.startsWith('0') ? '62' + d.slice(1) : d) : '#' }
 const umur = t => { if (!t) return ''; const l = new Date(t), n = new Date(); let a = n.getFullYear() - l.getFullYear(); if (n < new Date(n.getFullYear(), l.getMonth(), l.getDate())) a--; return a >= 0 ? a + ' th' : '' }
-const BARU = { organisasi_id: '', jenis: 'pmr_madya', nama_lengkap: '', no_hp: '', jenis_kelamin: '', tanggal_lahir: '', asal: '', kelas: '', alamat: '' }
+const UKURAN = 50
+const BARU = { organisasi_id: '', jenis: 'pmr_madya', nama_lengkap: '', no_hp: '', jenis_kelamin: '', tanggal_lahir: '', asal: '', kelas: '', alamat: '', wali_nama: '', wali_hp: '', wali_setuju: false }
+const umurAngka = t => { if (!t) return null; const l = new Date(t), n = new Date(); if (isNaN(l)) return null; let a = n.getFullYear() - l.getFullYear(); if (n < new Date(n.getFullYear(), l.getMonth(), l.getDate())) a--; return a }
+const bersih = t => String(t || '').replace(/[%,()*\\]/g, ' ').replace(/\s+/g, ' ').trim()
 
 export default function Anggota() {
   const supabase = createClient()
   const [rows, setRows] = useState([])
+  const [total, setTotal] = useState(0)
+  const [halaman, setHalaman] = useState(0)
+  const [rekapDb, setRekapDb] = useState([])
+  const [cariPakai, setCariPakai] = useState('')
+  const [mengekspor, setMengekspor] = useState(false)
+  const permintaan = useRef(0)
   const [orgs, setOrgs] = useState([])
   const [profil, setProfil] = useState(null)
   const [uid, setUid] = useState(null)
@@ -31,87 +41,129 @@ export default function Anggota() {
 
   const info = t => { setPesan(t); clearTimeout(info.t); info.t = setTimeout(() => setPesan(''), 4500) }
 
-  async function muatData() {
-    setMuat(true)
+  // Bangun kueri dengan penyaringan di server
+  function kueri(kolom, opsi) {
+    let qy = supabase.from('relawan_anggota').select(kolom, opsi)
+    if (fOrg) qy = qy.eq('organisasi_id', fOrg)
+    if (fJenis) qy = qy.eq('jenis', fJenis)
+    if (fStatus) qy = qy.eq('status', fStatus)
+    const k = bersih(cariPakai)
+    if (k) qy = qy.or(`nama_lengkap.ilike.%${k}%,asal.ilike.%${k}%,no_hp.ilike.%${k}%,kelas.ilike.%${k}%`)
+    return qy.order('created_at', { ascending: false }).order('id')
+  }
+  const galatTabel = error => {
+    const belum = error.code === '42P01' || error.code === 'PGRST205' || /relawan_anggota/.test(error.message || '')
+    return belum ? 'Tabel relawan_anggota belum dibuat. Jalankan supabase-migrasi-relawan-pendaftaran.sql di Supabase (SQL Editor) satu kali.' : 'Gagal memuat: ' + error.message
+  }
+
+  async function muatAwal() {
     const { data: u } = await supabase.auth.getUser()
     setUid(u?.user?.id || null)
     if (u?.user) { const r = await supabase.from('profiles').select('role, organisasi_id').eq('id', u.user.id).maybeSingle(); setProfil(r.data) }
     const { data: o } = await supabase.from('pmi_organisasi').select('id, slug, nama, jenis, urut').order('urut')
     setOrgs(o || [])
-    const { data, error } = await supabase.from('relawan_anggota').select('*, pmi_organisasi(nama, slug)').order('created_at', { ascending: false }).limit(5000)
-    if (error) {
-      const belum = error.code === '42P01' || error.code === 'PGRST205' || /relawan_anggota/.test(error.message || '')
-      setGalatMuat(belum ? 'Tabel relawan_anggota belum dibuat. Jalankan supabase-migrasi-relawan-pendaftaran.sql di Supabase (SQL Editor) satu kali.' : 'Gagal memuat: ' + error.message)
-      setRows([])
-    } else { setGalatMuat(''); setRows(data || []) }
+  }
+  async function muatRekap() {
+    const { data, error } = await supabase.rpc('relawan_rekap')
+    if (!error) setRekapDb(data || [])
+    else if (error.code === '42883' || error.code === 'PGRST202') setGalatMuat('Fungsi rekap belum ada. Jalankan supabase-migrasi-relawan-penguatan.sql di Supabase (SQL Editor) satu kali.')
+  }
+  async function muatHalaman() {
+    const no = ++permintaan.current
+    setMuat(true)
+    const dari = halaman * UKURAN
+    const { data, error, count } = await kueri('*, pmi_organisasi(nama, slug)', { count: 'exact' }).range(dari, dari + UKURAN - 1)
+    if (no !== permintaan.current) return // ada permintaan yang lebih baru
+    if (error) { setGalatMuat(galatTabel(error)); setRows([]); setTotal(0) }
+    else if (!(data || []).length && halaman > 0) { setHalaman(h => Math.max(0, h - 1)); return }
+    else { setGalatMuat(''); setRows(data || []); setTotal(count || 0) }
     setMuat(false)
   }
-  useEffect(() => { muatData() }, [])
+  async function segarkan() { await Promise.all([muatHalaman(), muatRekap()]) }
+
+  useEffect(() => { muatAwal(); muatRekap() }, [])
+  // Kata kunci pencarian dipakai setelah pengguna berhenti mengetik sebentar
+  useEffect(() => { const t = setTimeout(() => { setCariPakai(c => c === cari ? c : cari); }, 350); return () => clearTimeout(t) }, [cari])
+  useEffect(() => { setHalaman(0) }, [fOrg, fJenis, fStatus, cariPakai])
+  useEffect(() => { muatHalaman() }, [halaman, fOrg, fJenis, fStatus, cariPakai])
 
   const role = profil?.role
   const orgSaya = orgs.find(o => o.id === profil?.organisasi_id)
   const bolehKelola = r => role === 'admin' || (role === 'operator' && r.organisasi_id === profil?.organisasi_id)
-  const adaBanyakOrg = useMemo(() => new Set(rows.map(r => r.organisasi_id)).size > 1 || role === 'admin' || orgSaya?.jenis === 'provinsi', [rows, role, orgSaya])
+  const adaBanyakOrg = role === 'admin' || orgSaya?.jenis === 'provinsi' || rekapDb.length > 1
   const orgBisaTambah = role === 'admin' ? orgs : orgs.filter(o => o.id === profil?.organisasi_id)
 
-  const tersaring = useMemo(() => {
-    const k = cari.trim().toLowerCase()
-    return rows.filter(r => (!fOrg || r.organisasi_id === fOrg) && (!fJenis || r.jenis === fJenis) && (!fStatus || r.status === fStatus)
-      && (!k || [r.nama_lengkap, r.asal, r.no_hp, r.kelas].some(x => String(x || '').toLowerCase().includes(k))))
-  }, [rows, fOrg, fJenis, fStatus, cari])
-
-  const hit = (arr, f) => arr.filter(f).length
-  const ringkas = { total: rows.length, menunggu: hit(rows, r => r.status === 'menunggu'), aktif: hit(rows, r => r.status === 'aktif'), lain: hit(rows, r => r.status === 'ditolak' || r.status === 'nonaktif') }
-  const rekap = useMemo(() => {
-    const m = {}
-    rows.forEach(r => {
-      const k = r.organisasi_id; m[k] = m[k] || { id: k, nama: r.pmi_organisasi?.nama || '-', total: 0, menunggu: 0, aktif: 0, pmr: 0, ksr: 0, tsr: 0, dds: 0 }
-      const x = m[k]; x.total++; if (r.status === 'menunggu') x.menunggu++; if (r.status === 'aktif') x.aktif++
-      if (r.jenis.startsWith('pmr')) x.pmr++; else x[r.jenis]++
-    })
-    return Object.values(m).sort((a, b) => b.total - a.total)
-  }, [rows])
+  const jml = k => rekapDb.reduce((n, x) => n + Number(x[k] || 0), 0)
+  const ringkas = { total: jml('total'), menunggu: jml('menunggu'), aktif: jml('aktif'), lain: jml('lain') }
+  const rekap = rekapDb.map(x => ({ id: x.organisasi_id, nama: x.nama, total: Number(x.total), menunggu: Number(x.menunggu), aktif: Number(x.aktif), pmr: Number(x.pmr), ksr: Number(x.ksr), tsr: Number(x.tsr), dds: Number(x.dds) }))
+  const tersaring = rows
+  const jumlahHalaman = Math.max(1, Math.ceil(total / UKURAN))
+  const dariNo = total === 0 ? 0 : halaman * UKURAN + 1, sampaiNo = Math.min(total, (halaman + 1) * UKURAN)
 
   async function ubahStatus(r, status) {
     const { error } = await supabase.from('relawan_anggota').update({ status, diverifikasi_oleh: uid, diverifikasi_at: new Date().toISOString() }).eq('id', r.id)
     if (error) { info('Gagal: ' + error.message); return }
-    setRows(p => p.map(x => x.id === r.id ? { ...x, status } : x)); info(`${r.nama_lengkap}: ${STATUS_RELAWAN[status].label}`)
+    info(`${r.nama_lengkap}: ${STATUS_RELAWAN[status].label}`); segarkan()
   }
   async function hapus(r) {
     if (!confirm(`Hapus data ${r.nama_lengkap}? Tindakan ini tidak dapat dibatalkan.`)) return
     const { error } = await supabase.from('relawan_anggota').delete().eq('id', r.id)
     if (error) { info('Gagal menghapus: ' + error.message); return }
-    setRows(p => p.filter(x => x.id !== r.id)); info('Data dihapus.')
+    info('Data dihapus.'); segarkan()
   }
   const menungguBisa = tersaring.filter(r => r.status === 'menunggu' && bolehKelola(r))
   async function setujuiSemua() {
-    if (!menungguBisa.length || !confirm(`Setujui ${menungguBisa.length} pendaftar yang tampil?`)) return
+    if (!menungguBisa.length || !confirm(`Setujui ${menungguBisa.length} pendaftar yang tampil di halaman ini?`)) return
     const ids = menungguBisa.map(r => r.id)
     const { error } = await supabase.from('relawan_anggota').update({ status: 'aktif', diverifikasi_oleh: uid, diverifikasi_at: new Date().toISOString() }).in('id', ids)
     if (error) { info('Gagal: ' + error.message); return }
-    setRows(p => p.map(x => ids.includes(x.id) ? { ...x, status: 'aktif' } : x)); info(`${ids.length} pendaftar disetujui.`)
+    info(`${ids.length} pendaftar disetujui.`); segarkan()
   }
 
   async function tambah(e) {
-    e.preventDefault(); setSimpan(true)
+    e.preventDefault()
+    const umurM = umurAngka(form.tanggal_lahir)
+    const anakM = umurM !== null ? umurM < 18 : form.jenis.startsWith('pmr')
+    if (form.jenis.startsWith('pmr') && !form.tanggal_lahir) { info('Tanggal lahir wajib diisi untuk PMR.'); return }
+    if (anakM) {
+      if (form.wali_nama.trim().length < 3) { info('Pendaftar di bawah 18 tahun: isi nama orang tua / wali.'); return }
+      if (form.wali_hp.replace(/[^0-9]/g, '').length < 9) { info('Pendaftar di bawah 18 tahun: isi nomor HP orang tua / wali yang benar.'); return }
+      if (!form.wali_setuju) { info('Centang bahwa persetujuan orang tua / wali sudah diterima.'); return }
+    }
+    setSimpan(true)
     const org = form.organisasi_id || orgBisaTambah[0]?.id
     const { data, error } = await supabase.from('relawan_anggota').insert({
       organisasi_id: org, jenis: form.jenis, status: 'aktif', sumber: 'manual', nama_lengkap: form.nama_lengkap.trim(), no_hp: form.no_hp.replace(/[^0-9+]/g, ''),
       jenis_kelamin: form.jenis_kelamin || null, tanggal_lahir: form.tanggal_lahir || null, asal: form.asal || null, kelas: form.kelas || null, alamat: form.alamat || null,
+      kontak_darurat_nama: form.wali_nama.trim() || null, kontak_darurat_hp: form.wali_hp.replace(/[^0-9+]/g, '') || null,
+      persetujuan_wali: anakM && form.wali_setuju, setuju_at: new Date().toISOString(),
       diverifikasi_oleh: uid, diverifikasi_at: new Date().toISOString(),
-    }).select('*, pmi_organisasi(nama, slug)').single()
+    }).select('id').single()
     setSimpan(false)
     if (error) { info(error.code === '23505' ? 'Relawan dengan nama dan nomor HP yang sama sudah ada.' : 'Gagal menyimpan: ' + error.message); return }
-    setRows(p => [data, ...p]); setModal(false); setForm(BARU); info('Relawan ditambahkan.')
+    setModal(false); setForm(BARU); info('Relawan ditambahkan.'); setHalaman(0); segarkan()
   }
 
   async function unduhExcel() {
-    const XLSX = await import('xlsx')
-    const aoa = [['PMI', 'Jenis', 'Status', 'Nama', 'Jenis kelamin', 'Tanggal lahir', 'Asal sekolah/instansi', 'Kelas', 'Alamat', 'No HP', 'Email', 'Gol. darah', 'Kontak darurat', 'HP darurat', 'Tanggal daftar', 'Sumber'],
-      ...tersaring.map(r => [r.pmi_organisasi?.nama, labelJenis(r.jenis), STATUS_RELAWAN[r.status]?.label, r.nama_lengkap, r.jenis_kelamin, r.tanggal_lahir, r.asal, r.kelas, r.alamat, r.no_hp, r.email, r.gol_darah, r.kontak_darurat_nama, r.kontak_darurat_hp, new Date(r.created_at).toLocaleString('id-ID'), r.sumber])]
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Relawan')
-    if (adaBanyakOrg) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['PMI', 'Total', 'Menunggu', 'Aktif', 'PMR', 'KSR', 'TSR', 'DDS'], ...rekap.map(x => [x.nama, x.total, x.menunggu, x.aktif, x.pmr, x.ksr, x.tsr, x.dds])]), 'Rekap per PMI')
-    XLSX.writeFile(wb, `relawan-terdaftar-${new Date().toISOString().slice(0, 10)}.xlsx`)
+    setMengekspor(true)
+    try {
+      // Ambil semua data yang tersaring bertahap (1000 baris per permintaan)
+      const semua = []
+      for (let dari = 0; dari < 100000; dari += 1000) {
+        const { data, error } = await kueri('*, pmi_organisasi(nama, slug)').range(dari, dari + 999)
+        if (error) { info('Gagal mengunduh: ' + error.message); setMengekspor(false); return }
+        semua.push(...(data || []))
+        if ((data || []).length < 1000) break
+      }
+      const XLSX = await import('xlsx')
+      const aoa = [['PMI', 'Jenis', 'Status', 'Nama', 'Jenis kelamin', 'Tanggal lahir', 'Asal sekolah/instansi', 'Kelas', 'Alamat', 'No HP', 'Email', 'Gol. darah', 'Kontak darurat / orang tua-wali', 'HP darurat / orang tua-wali', 'Persetujuan orang tua/wali', 'Tanggal daftar', 'Sumber'],
+        ...semua.map(r => [r.pmi_organisasi?.nama, labelJenis(r.jenis), STATUS_RELAWAN[r.status]?.label, r.nama_lengkap, r.jenis_kelamin, r.tanggal_lahir, r.asal, r.kelas, r.alamat, r.no_hp, r.email, r.gol_darah, r.kontak_darurat_nama, r.kontak_darurat_hp, r.persetujuan_wali ? 'Ya' : (umurAngka(r.tanggal_lahir) !== null && umurAngka(r.tanggal_lahir) < 18 ? 'Belum tercatat' : '-'), new Date(r.created_at).toLocaleString('id-ID'), r.sumber])]
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Relawan')
+      if (adaBanyakOrg) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['PMI', 'Total', 'Menunggu', 'Aktif', 'PMR', 'KSR', 'TSR', 'DDS'], ...rekap.map(x => [x.nama, x.total, x.menunggu, x.aktif, x.pmr, x.ksr, x.tsr, x.dds])]), 'Rekap per PMI')
+      XLSX.writeFile(wb, `relawan-terdaftar-${new Date().toISOString().slice(0, 10)}.xlsx`)
+      info(`${semua.length.toLocaleString('id-ID')} data diunduh.`)
+    } catch (e) { info('Gagal membuat berkas Excel: ' + (e.message || e)) }
+    setMengekspor(false)
   }
 
   return (
@@ -143,7 +195,7 @@ export default function Anggota() {
               <div className="panel-head"><h3>Rekap per PMI</h3></div>
               <div className="panel-body" style={{ overflowX: 'auto' }}>
                 <table className="rekap-tabel"><thead><tr><th>PMI</th><th>Total</th><th>Menunggu</th><th>Aktif</th><th>PMR</th><th>KSR</th><th>TSR</th><th>DDS</th></tr></thead>
-                  <tbody>{rekap.map(x => <tr key={x.id} className={fOrg === x.id ? 'on' : ''} onClick={() => setFOrg(fOrg === x.id ? '' : x.id)}><td>{x.nama}</td><td><b>{x.total}</b></td><td>{x.menunggu || '-'}</td><td>{x.aktif || '-'}</td><td>{x.pmr || '-'}</td><td>{x.ksr || '-'}</td><td>{x.tsr || '-'}</td><td>{x.dds || '-'}</td></tr>)}</tbody></table>
+                  <tbody>{rekap.map(x => <tr key={x.id} className={fOrg === x.id ? 'on' : ''} onClick={() => setFOrg(fOrg === x.id ? '' : x.id)} style={{ cursor: 'pointer' }}><td>{x.nama}</td><td><b>{x.total}</b></td><td>{x.menunggu || '-'}</td><td>{x.aktif || '-'}</td><td>{x.pmr || '-'}</td><td>{x.ksr || '-'}</td><td>{x.tsr || '-'}</td><td>{x.dds || '-'}</td></tr>)}</tbody></table>
                 <p className="poster-bantu" style={{ margin: '8px 0 0' }}>Klik baris untuk menyaring daftar di bawah menurut PMI tersebut.</p>
               </div>
             </div>
@@ -156,14 +208,14 @@ export default function Anggota() {
             <select value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">Semua status</option>{Object.entries(STATUS_RELAWAN).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
           </div>
           <div className="agt-bar">
-            <span>{tersaring.length.toLocaleString('id-ID')} data</span>
+            <span>{total.toLocaleString('id-ID')} data{total > 0 ? ` · menampilkan ${dariNo.toLocaleString('id-ID')}–${sampaiNo.toLocaleString('id-ID')}` : ''}</span>
             <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {menungguBisa.length > 0 && <button className="btn btn-primary" onClick={setujuiSemua}>Setujui {menungguBisa.length} yang menunggu</button>}
-              <button className="btn btn-ghost" onClick={unduhExcel} disabled={!tersaring.length}>Unduh Excel</button>
+              <button className="btn btn-ghost" onClick={unduhExcel} disabled={!total || mengekspor}>{mengekspor ? 'Menyiapkan…' : 'Unduh Excel'}</button>
             </span>
           </div>
 
-          {muat ? <div className="kosong">Memuat…</div> : tersaring.length === 0 ? <div className="kosong">{rows.length === 0 ? 'Belum ada pendaftar. Bagikan kode QR dari menu Pendaftaran QR agar calon relawan bisa mendaftar.' : 'Tidak ada data yang cocok dengan penyaringan.'}</div> : (
+          {muat && rows.length === 0 ? <div className="kosong">Memuat…</div> : tersaring.length === 0 ? <div className="kosong">{ringkas.total === 0 ? 'Belum ada pendaftar. Bagikan kode QR dari menu Pendaftaran QR agar calon relawan bisa mendaftar.' : 'Tidak ada data yang cocok dengan penyaringan.'}</div> : (
             <div className="agt-daftar">
               {tersaring.map(r => { const st = STATUS_RELAWAN[r.status] || STATUS_RELAWAN.menunggu, kelola = bolehKelola(r), terbuka = buka === r.id; return (
                 <div key={r.id} className="agt-kartu">
@@ -180,7 +232,8 @@ export default function Anggota() {
                       {r.email && <div><b>Email:</b> {r.email}</div>}
                       {r.alamat && <div><b>Alamat:</b> {r.alamat}</div>}
                       <div><b>Jenis kelamin:</b> {r.jenis_kelamin === 'L' ? 'Laki-laki' : r.jenis_kelamin === 'P' ? 'Perempuan' : '-'} · <b>Gol. darah:</b> {r.gol_darah || '-'}</div>
-                      {(r.kontak_darurat_nama || r.kontak_darurat_hp) && <div><b>Kontak darurat:</b> {r.kontak_darurat_nama} {r.kontak_darurat_hp}</div>}
+                      {(r.kontak_darurat_nama || r.kontak_darurat_hp) && <div><b>{umur(r.tanggal_lahir) && umurAngka(r.tanggal_lahir) < 18 ? 'Orang tua / wali' : 'Kontak darurat'}:</b> {r.kontak_darurat_nama} {r.kontak_darurat_hp}</div>}
+                      {umurAngka(r.tanggal_lahir) !== null && umurAngka(r.tanggal_lahir) < 18 && <div><b>Persetujuan orang tua / wali:</b> {r.persetujuan_wali ? <span style={{ color: '#2D6A4F' }}>Sudah dinyatakan{r.setuju_at ? ' (' + new Date(r.setuju_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) + ')' : ''}</span> : <span style={{ color: '#B3261E' }}>Belum tercatat, hubungi wali sebelum menyetujui</span>}</div>}
                       <div className="agt-sub">Daftar {new Date(r.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · {r.sumber === 'qr' ? 'lewat QR' : 'input manual'}</div>
                       {kelola ? (
                         <div className="agt-aksi">
@@ -193,6 +246,16 @@ export default function Anggota() {
                     </div>
                   )}
                 </div>) })}
+            </div>
+          )}
+
+          {total > UKURAN && (
+            <div className="agt-bar" style={{ marginTop: 12 }}>
+              <span>Halaman {(halaman + 1).toLocaleString('id-ID')} dari {jumlahHalaman.toLocaleString('id-ID')}</span>
+              <span style={{ display: 'flex', gap: 8 }}>
+                <button className="btn btn-ghost" onClick={() => { setHalaman(h => Math.max(0, h - 1)); window.scrollTo?.(0, 0) }} disabled={halaman === 0 || muat}>← Sebelumnya</button>
+                <button className="btn btn-ghost" onClick={() => { setHalaman(h => Math.min(jumlahHalaman - 1, h + 1)); window.scrollTo?.(0, 0) }} disabled={halaman >= jumlahHalaman - 1 || muat}>Berikutnya →</button>
+              </span>
             </div>
           )}
         </>}
@@ -209,10 +272,13 @@ export default function Anggota() {
                 <label>Jenis kelamin<select value={form.jenis_kelamin} onChange={e => setForm({ ...form, jenis_kelamin: e.target.value })}><option value="">-</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label>
                 <label className="pf-lebar">Nama lengkap *<input required minLength={3} value={form.nama_lengkap} onChange={e => setForm({ ...form, nama_lengkap: e.target.value })} /></label>
                 <label>No. HP/WA *<input required type="tel" value={form.no_hp} onChange={e => setForm({ ...form, no_hp: e.target.value })} /></label>
-                <label>Tanggal lahir<input type="date" value={form.tanggal_lahir} onChange={e => setForm({ ...form, tanggal_lahir: e.target.value })} /></label>
+                <label>Tanggal lahir {form.jenis.startsWith('pmr') ? '*' : ''}<input type="date" value={form.tanggal_lahir} onChange={e => setForm({ ...form, tanggal_lahir: e.target.value })} /></label>
                 <label>Asal sekolah/instansi<input value={form.asal} onChange={e => setForm({ ...form, asal: e.target.value })} /></label>
                 <label>Kelas<input value={form.kelas} onChange={e => setForm({ ...form, kelas: e.target.value })} /></label>
                 <label className="pf-lebar">Alamat<input value={form.alamat} onChange={e => setForm({ ...form, alamat: e.target.value })} /></label>
+                <label>Nama orang tua / wali <em>(wajib bila di bawah 18 th)</em><input value={form.wali_nama} onChange={e => setForm({ ...form, wali_nama: e.target.value })} /></label>
+                <label>HP orang tua / wali<input type="tel" value={form.wali_hp} onChange={e => setForm({ ...form, wali_hp: e.target.value })} /></label>
+                <label className="pf-lebar" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={form.wali_setuju} onChange={e => setForm({ ...form, wali_setuju: e.target.checked })} style={{ width: 'auto', marginTop: 3 }} /><span>Persetujuan orang tua / wali sudah diterima (wajib bila di bawah 18 tahun)</span></label>
               </div>
             </div>
             <div className="modal-kaki"><button type="button" className="btn btn-ghost" onClick={() => setModal(false)}>Batal</button><button type="submit" className="btn btn-primary" disabled={simpan}>{simpan ? 'Menyimpan…' : 'Simpan'}</button></div>
