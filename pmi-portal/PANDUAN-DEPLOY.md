@@ -83,3 +83,18 @@ Yang berubah:
 - **Pendaftar di bawah 18 tahun** (dan semua pendaftar PMR) wajib mengisi tanggal lahir, nama + HP orang tua/wali (HP harus beda dari HP pendaftar), dan mencentang persetujuan orang tua/wali. Status persetujuan terlihat di detail pendaftar dan di Excel.
 - **Operator kota/kabupaten dapat menambah operator untuk PMI-nya sendiri; operator Provinsi untuk PMI mana pun.** Mengubah peran akun tetap khusus admin. Tombol ini tetap butuh `SUPABASE_SERVICE_ROLE_KEY` di Vercel.
 - **Daftar anggota dimuat per halaman (50 data)**, dengan pencarian dan filter di server, sehingga tetap cepat walau pendaftarnya ribuan. Unduh Excel mengambil semua data yang tersaring.
+
+---
+
+## BAGIAN 6 — Peta Sekolah (monitoring pendaftaran per sekolah)
+
+1. **Supabase → SQL Editor** → tempel isi `supabase-migrasi-relawan-peta.sql` → **Run** (aman diulang; jalankan setelah `supabase-migrasi-relawan-penguatan.sql`).
+2. Deploy kode terbaru (merge branch `peta-sekolah`).
+3. Buka **Relawan → Peta Sekolah**:
+   - Operator PMI kota/kabupaten (atau admin) menekan **+ Tandai Sekolah di Peta**, mencari nama sekolah atau mengklik lokasinya, lalu **Simpan titik**.
+   - Bagian **Belum ada di peta** menampilkan nama sekolah yang sudah diisi pendaftar tetapi belum ditandai; tekan **Tandai** untuk melengkapinya. Pendaftar lama dengan nama sekolah yang sama persis otomatis terhubung.
+4. Di **Relawan → Pendaftaran QR**, pilih **Sekolah dari Peta Sekolah** sebelum membuat kode. Pendaftar lewat kode itu otomatis tercatat di sekolah tersebut dan muncul di peta.
+5. Klik titik sekolah di peta untuk melihat pendaftarnya, membuka daftar lengkap/verifikasi, atau membuat kode QR sekolah itu.
+
+Hak akses: admin dan operator PMI kota/kabupaten menandai/memindahkan/menghapus titik sekolah PMI-nya sendiri. Operator Provinsi melihat semua sekolah tetapi tidak mengubahnya.
+Catatan: peta dasar dan pencarian lokasi memakai OpenStreetMap (butuh internet).

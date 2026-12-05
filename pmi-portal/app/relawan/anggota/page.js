@@ -18,6 +18,8 @@ const bersih = t => String(t || '').replace(/[%,()*\\]/g, ' ').replace(/\s+/g, '
 export default function Anggota() {
   const supabase = createClient()
   const [rows, setRows] = useState([])
+  const [fSekolah, setFSekolah] = useState('')
+  const [namaSekolah, setNamaSekolah] = useState('')
   const [total, setTotal] = useState(0)
   const [halaman, setHalaman] = useState(0)
   const [rekapDb, setRekapDb] = useState([])
@@ -47,6 +49,7 @@ export default function Anggota() {
     if (fOrg) qy = qy.eq('organisasi_id', fOrg)
     if (fJenis) qy = qy.eq('jenis', fJenis)
     if (fStatus) qy = qy.eq('status', fStatus)
+    if (fSekolah) qy = qy.eq('sekolah_id', fSekolah)
     const k = bersih(cariPakai)
     if (k) qy = qy.or(`nama_lengkap.ilike.%${k}%,asal.ilike.%${k}%,no_hp.ilike.%${k}%,kelas.ilike.%${k}%`)
     return qy.order('created_at', { ascending: false }).order('id')
@@ -82,10 +85,19 @@ export default function Anggota() {
   async function segarkan() { await Promise.all([muatHalaman(), muatRekap()]) }
 
   useEffect(() => { muatAwal(); muatRekap() }, [])
+  // Dibuka dari Peta Sekolah: /relawan/anggota?sekolah=ID menyaring ke satu sekolah
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('sekolah')
+    if (id) setFSekolah(id)
+  }, [])
+  useEffect(() => {
+    if (!fSekolah) { setNamaSekolah(''); return }
+    supabase.from('relawan_sekolah').select('nama').eq('id', fSekolah).maybeSingle().then(({ data }) => setNamaSekolah(data?.nama || ''))
+  }, [fSekolah])
   // Kata kunci pencarian dipakai setelah pengguna berhenti mengetik sebentar
   useEffect(() => { const t = setTimeout(() => { setCariPakai(c => c === cari ? c : cari); }, 350); return () => clearTimeout(t) }, [cari])
-  useEffect(() => { setHalaman(0) }, [fOrg, fJenis, fStatus, cariPakai])
-  useEffect(() => { muatHalaman() }, [halaman, fOrg, fJenis, fStatus, cariPakai])
+  useEffect(() => { setHalaman(0) }, [fOrg, fJenis, fStatus, fSekolah, cariPakai])
+  useEffect(() => { muatHalaman() }, [halaman, fOrg, fJenis, fStatus, fSekolah, cariPakai])
 
   const role = profil?.role
   const orgSaya = orgs.find(o => o.id === profil?.organisasi_id)
@@ -201,6 +213,15 @@ export default function Anggota() {
             </div>
           )}
 
+          {fSekolah && (
+            <div className="agt-bar" style={{ background: '#E8F0FE', borderRadius: 10, padding: '8px 12px', marginBottom: 10 }}>
+              <span>Menampilkan pendaftar sekolah: <b>{namaSekolah || '…'}</b></span>
+              <span style={{ display: 'flex', gap: 8 }}>
+                <a className="btn btn-ghost" href="/relawan/peta">← Kembali ke peta</a>
+                <button className="btn btn-ghost" onClick={() => { setFSekolah(''); window.history.replaceState(null, '', '/relawan/anggota') }}>Tampilkan semua</button>
+              </span>
+            </div>
+          )}
           <div className="agt-saring">
             <input className="agt-cari" placeholder="Cari nama, sekolah, atau nomor HP…" value={cari} onChange={e => setCari(e.target.value)} />
             {adaBanyakOrg && <select value={fOrg} onChange={e => setFOrg(e.target.value)}><option value="">Semua PMI</option>{orgs.map(o => <option key={o.id} value={o.id}>{o.nama}</option>)}</select>}

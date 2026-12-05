@@ -18,6 +18,8 @@ export default function PendaftaranQR() {
   const [slug, setSlug] = useState('')
   const [jenis, setJenis] = useState('')
   const [asal, setAsal] = useState('')
+  const [sekolahList, setSekolahList] = useState([])
+  const [sekolahId, setSekolahId] = useState('')
   const [qr, setQr] = useState('')
   const [berlaku, setBerlaku] = useState('')
   const [kuota, setKuota] = useState('')
@@ -45,6 +47,13 @@ export default function PendaftaranQR() {
       const awal = (o || []).find(x => x.jenis !== 'provinsi') || (o || [])[0]
       setSlug(milik ? milik.slug : awal?.slug || '')
       await muatQr()
+      // Sekolah yang sudah ditandai di Peta Sekolah (diabaikan bila fitur peta belum diaktifkan)
+      const sk = await supabase.from('relawan_sekolah').select('id, organisasi_id, nama').order('nama')
+      const daftarSk = sk.error ? [] : sk.data || []
+      setSekolahList(daftarSk)
+      const dariPeta = new URLSearchParams(window.location.search).get('sekolah')
+      const s0 = daftarSk.find(x => x.id === dariPeta)
+      if (s0) { const o0 = (o || []).find(x => x.id === s0.organisasi_id); if (o0) setSlug(o0.slug); setSekolahId(s0.id); setAsal(s0.nama) }
       setMuat(false)
     })()
   }, [])
@@ -70,6 +79,7 @@ export default function PendaftaranQR() {
   // Operator PMI kab/kota hanya boleh membuat QR untuk PMI-nya sendiri
   const terkunci = profil?.role === 'operator' && orgMilik && orgMilik.jenis !== 'provinsi'
   const org = orgs.find(o => o.slug === slug)
+  const sekolahOrg = sekolahList.filter(x => x.organisasi_id === org?.id)
   const qrOrg = daftarQr.filter(x => x.organisasi_id === org?.id)
   // Poster menampilkan kode QR yang dipilih di daftar; bila belum ada yang dipilih, kode terbaru PMI ini
   const aktifQr = qrOrg.find(x => x.id === pilihId) || qrOrg[0] || null
@@ -106,7 +116,7 @@ export default function PendaftaranQR() {
     const k = kuota.trim() === '' ? null : Number(kuota)
     if (k !== null && (!Number.isInteger(k) || k < 1)) { info('Kuota harus berupa angka bulat minimal 1, atau dikosongkan.'); return }
     setSimpan(true)
-    const { data, error } = await supabase.from('relawan_qr').insert({ organisasi_id: org.id, jenis: jenis || null, asal: asal.trim() || null, berlaku_sampai: berlaku || null, kuota: k }).select('id').single()
+    const { data, error } = await supabase.from('relawan_qr').insert({ organisasi_id: org.id, jenis: jenis || null, asal: asal.trim() || null, berlaku_sampai: berlaku || null, kuota: k, ...(sekolahId ? { sekolah_id: sekolahId } : {}) }).select('id').single()
     setSimpan(false)
     if (error) { info(error.code === '42P01' || error.code === 'PGRST205' ? 'Tabel relawan_qr belum ada. Jalankan supabase-migrasi-relawan-penguatan.sql.' : 'Gagal membuat kode QR: ' + error.message); return }
     await muatQr(data.id); info('Kode QR dibuat. Poster di sebelah kanan sudah memakai kode ini.')
@@ -143,7 +153,7 @@ export default function PendaftaranQR() {
           <div className="qr-grid">
             <div className="qr-kontrol qr-tutup">
               <label>PMI
-                <select value={slug} onChange={e => setSlug(e.target.value)} disabled={terkunci}>
+                <select value={slug} onChange={e => { setSlug(e.target.value); setSekolahId('') }} disabled={terkunci}>
                   {orgs.map(o => <option key={o.slug} value={o.slug}>PMI {o.nama}</option>)}
                 </select>
                 {terkunci && <small>Akun operator hanya dapat membuat kode QR untuk PMI sendiri.</small>}
@@ -153,9 +163,18 @@ export default function PendaftaranQR() {
                 <button type="button" className={!jenis ? 'on' : ''} onClick={() => setJenis('')}>Semua (pendaftar memilih)</button>
                 {JENIS_RELAWAN.map(([k, n]) => <button type="button" key={k} className={jenis === k ? 'on' : ''} onClick={() => setJenis(k)}>{n}</button>)}
               </div>
+              {sekolahOrg.length > 0 && (
+                <label>Sekolah dari Peta Sekolah <em>(opsional)</em>
+                  <select value={sekolahId} onChange={e => { const v = e.target.value; setSekolahId(v); const sk = sekolahOrg.find(x => x.id === v); setAsal(sk ? sk.nama : '') }}>
+                    <option value="">Tidak dikaitkan ke sekolah di peta</option>
+                    {sekolahOrg.map(x => <option key={x.id} value={x.id}>{x.nama}</option>)}
+                  </select>
+                </label>
+              )}
               <label>Nama sekolah / instansi <em>(opsional, otomatis terisi di formulir)</em>
-                <input value={asal} onChange={e => setAsal(e.target.value)} maxLength={150} placeholder="Contoh: SMAN 1 Padang" />
+                <input value={asal} onChange={e => setAsal(e.target.value)} maxLength={150} disabled={!!sekolahId} placeholder="Contoh: SMAN 1 Padang" />
               </label>
+              {sekolahId && <p className="poster-bantu" style={{ margin: 0 }}>Pendaftar lewat kode ini otomatis tercatat di sekolah tersebut dan muncul di Peta Sekolah.</p>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <label>Berlaku sampai <em>(opsional)</em>
                   <input type="date" value={berlaku} min={new Date().toISOString().slice(0, 10)} onChange={e => setBerlaku(e.target.value)} />

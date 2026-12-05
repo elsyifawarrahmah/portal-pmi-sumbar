@@ -605,3 +605,27 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);}
 .dft-radio label{font-size:15px;font-weight:700;color:#1B1715;line-height:1.2;}
 .dft-radio input[type=radio]{width:18px;height:18px;margin:0;padding:0;flex:none;box-shadow:none;}
 .dft-setuju input[type=checkbox]{width:22px;height:22px;margin:0;padding:0;box-shadow:none;}
+
+/* ---------- Peta Sekolah (Relawan) ---------- */
+.pt-grid{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:16px;align-items:start;}
+.pt-peta{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px;}
+.pt-map{height:580px;border-radius:10px;overflow:hidden;position:relative;z-index:0;}
+.pt-panel{display:grid;gap:12px;min-width:0;}
+.pt-kartu{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px;}
+.pt-kartu h3{margin:0 0 8px;font-size:15px;}
+.pt-cari{display:flex;gap:8px;margin-bottom:8px;}
+.pt-cari input{flex:1;min-width:0;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;}
+.pt-hasil{display:grid;gap:4px;margin-bottom:8px;max-height:170px;overflow:auto;}
+.pt-hasil button{font:inherit;font-size:13px;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#FFFBF7;cursor:pointer;}
+.pt-hasil button:hover{background:#FDECEE;}
+.pt-petunjuk{background:#E8F0FE;color:#0B3C8C;border-radius:9px;padding:8px 12px;font-size:13px;font-weight:600;margin-bottom:8px;}
+.pt-legenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink-soft);margin-top:8px;}
+.pt-titik{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:2px solid #7A0C20;}
+.pt-daftar{display:grid;gap:6px;overflow:auto;}
+.pt-baris{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:6px 0;border-bottom:1px dashed var(--line);}
+.pt-baris small{color:var(--ink-soft);font-size:12.5px;}
+.pt-item{display:flex;justify-content:space-between;align-items:center;gap:10px;font:inherit;font-size:14px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;}
+.pt-item small{color:var(--ink-soft);font-size:12.5px;}
+.pt-item:hover{background:#FFFBF7;}
+.pt-item.on{border-color:var(--pmi-red);background:#FDECEE;}
+@media(max-width:900px){.pt-grid{grid-template-columns:1fr;}.pt-map{height:430px;}}

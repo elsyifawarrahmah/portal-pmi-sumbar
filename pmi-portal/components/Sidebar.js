@@ -33,6 +33,7 @@ export const MENU = [
   { grup: 'Relawan', icon: 'orang2', items: [
     { href: '/relawan', label: 'Data Relawan' },
     { href: '/relawan/anggota', label: 'Anggota & Verifikasi' },
+    { href: '/relawan/peta', label: 'Peta Sekolah' },
     { href: '/relawan/pendaftaran', label: 'Pendaftaran QR' },
     { href: '/relawan/operator', label: 'Operator', pengelola: true },
   ] },
