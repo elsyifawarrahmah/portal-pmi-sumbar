@@ -39,8 +39,10 @@ export async function POST(request) {
 
   // 3. Buat akun lalu tetapkan peran operator dan PMI-nya
   const admin = createClient(url, layanan, { auth: { autoRefreshToken: false, persistSession: false } })
-  const { data: o } = await admin.from('pmi_organisasi').select('id').eq('id', org).maybeSingle()
+  const { data: o } = await admin.from('pmi_organisasi').select('id, jenis').eq('id', org).maybeSingle()
   if (!o) return NextResponse.json({ pesan: 'PMI tidak ditemukan.' }, { status: 400 })
+  // Operator tingkat Provinsi (akses lengkap) hanya boleh diangkat admin
+  if (o.jenis === 'provinsi' && prof.role !== 'admin') return NextResponse.json({ pesan: 'Operator PMI Provinsi hanya dapat ditambahkan oleh admin.' }, { status: 403 })
   const { data: baru, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { nama_lengkap: nama } })
   if (error || !baru?.user) {
     const sudah = /already|registered|exists/i.test(error?.message || '')

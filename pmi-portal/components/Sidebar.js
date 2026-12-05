@@ -75,8 +75,11 @@ export default function Sidebar() {
   const [buka, setBuka] = useState(grupAktif ? [grupAktif] : [])
   const navRef = useRef(null)
   const [peranSaya, setPeranSaya] = useState('')
-  // Operator PMI kab/kota hanya mengakses bagian Relawan; menu "Operator" untuk admin dan operator (operator hanya menambah operator PMI-nya)
-  const menuTampil = (peranSaya === 'operator' ? MENU.filter(m => m.href === '/dashboard' || m.grup === 'Relawan') : MENU)
+  const [jenisOrgSaya, setJenisOrgSaya] = useState('')
+  // Operator PMI kab/kota hanya mengakses bagian Relawan. Operator PMI Provinsi melihat semua menu seperti admin.
+  // Menu "Operator" untuk admin dan operator (operator kab/kota hanya menambah operator PMI-nya).
+  const operatorTerbatas = peranSaya === 'operator' && jenisOrgSaya !== 'provinsi'
+  const menuTampil = (operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.grup === 'Relawan') : MENU)
     .map(m => m.grup ? { ...m, items: m.items.filter(i => !i.pengelola || peranSaya === 'admin' || peranSaya === 'operator') } : m)
 
   // Ingat posisi scroll menu & status menu tertutup antar halaman, pastikan menu aktif terlihat
@@ -120,8 +123,13 @@ export default function Sidebar() {
     (async () => {
       const { data: u } = await supabase.auth.getUser()
       if (!u?.user) return
-      const { data: pr } = await supabase.from('profiles').select('role').eq('id', u.user.id).maybeSingle()
-      setPeranSaya(pr?.role || '')
+      const { data: pr } = await supabase.from('profiles').select('role, organisasi_id').eq('id', u.user.id).maybeSingle()
+      let jenis = ''
+      if (pr?.role === 'operator' && pr.organisasi_id) {
+        const { data: o } = await supabase.from('pmi_organisasi').select('jenis').eq('id', pr.organisasi_id).maybeSingle()
+        jenis = o?.jenis || ''
+      }
+      setJenisOrgSaya(jenis); setPeranSaya(pr?.role || '')
     })()
   }, [])
 

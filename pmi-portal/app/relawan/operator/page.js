@@ -12,6 +12,7 @@ export default function Operator() {
   const supabase = createClient()
   const [me, setMe] = useState(null)
   const [orgSaya, setOrgSaya] = useState(null)
+  const [uid, setUid] = useState(null)
   const [akun, setAkun] = useState([])
   const [orgs, setOrgs] = useState([])
   const [muat, setMuat] = useState(true)
@@ -27,7 +28,7 @@ export default function Operator() {
     const { data: u } = await supabase.auth.getUser()
     let role = '', orgId = null
     if (u?.user) { const r = await supabase.from('profiles').select('role, organisasi_id').eq('id', u.user.id).maybeSingle(); role = r.data?.role || ''; orgId = r.data?.organisasi_id || null }
-    setMe(role); setOrgSaya(orgId)
+    setMe(role); setOrgSaya(orgId); setUid(u?.user?.id || null)
     // Admin membaca semua akun; operator memakai fungsi yang hanya mengembalikan operator dalam cakupannya
     const [a, o] = await Promise.all([
       role === 'admin'
@@ -46,7 +47,8 @@ export default function Operator() {
   const adalahAdmin = me === 'admin'
   const orgPegang = orgs.find(o => o.id === orgSaya)
   // PMI yang boleh dipilih saat menambah operator: admin dan operator Provinsi = semua, operator kota = PMI-nya saja
-  const orgBisa = adalahAdmin || orgPegang?.jenis === 'provinsi' ? orgs : orgs.filter(o => o.id === orgSaya)
+  // Operator Provinsi menambah operator untuk PMI kab/kota mana pun; operator Provinsi baru hanya oleh admin
+  const orgBisa = adalahAdmin ? orgs : orgPegang?.jenis === 'provinsi' ? orgs.filter(o => o.jenis !== 'provinsi') : orgs.filter(o => o.id === orgSaya)
   const tampil = useMemo(() => tab === 'operator' ? akun.filter(a => a.role === 'operator') : akun, [akun, tab])
 
   async function ubah(a, patch) {
@@ -78,7 +80,7 @@ export default function Operator() {
       <Sidebar />
       <div className="main">
         <div className="topbar"><div><h1>Operator PMI</h1>
-          <p className="desc">Operator PMI kab/kota hanya melihat dan mengelola relawan PMI-nya sendiri. Admin dan operator PMI Provinsi dapat memantau semuanya. {adalahAdmin || orgPegang?.jenis === 'provinsi' ? 'Anda dapat menambah operator untuk PMI mana pun.' : `Anda dapat menambah operator untuk PMI ${orgPegang?.nama || 'Anda'}.`}</p></div></div>
+          <p className="desc">Operator PMI kab/kota hanya melihat dan mengelola relawan PMI-nya sendiri. Admin dan operator PMI Provinsi dapat memantau semuanya. {adalahAdmin ? 'Anda dapat menambah operator untuk PMI mana pun.' : orgPegang?.jenis === 'provinsi' ? 'Anda dapat menambah operator untuk PMI kota/kabupaten mana pun.' : `Anda dapat menambah operator untuk PMI ${orgPegang?.nama || 'Anda'}.`}</p></div></div>
         {pesan && <div className="poster-pesan" role="status">{pesan}</div>}
 
         <div className="panel" style={{ marginBottom: 16 }}>
@@ -113,7 +115,9 @@ export default function Operator() {
             <div key={a.id} className="agt-kartu" style={{ padding: '12px 14px', display: 'grid', gap: 8 }}>
               <div><div className="agt-nama">{a.nama_lengkap || '(tanpa nama)'}</div>
                 <div className="agt-sub">{a.last_seen ? 'Terakhir online ' + new Date(a.last_seen).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Belum pernah online'}</div></div>
-              {adalahAdmin ? (
+              {adalahAdmin && a.id === uid ? (
+                <div className="agt-sub">Ini akun Anda sendiri. Peran tidak bisa diubah dari sini supaya Anda tidak kehilangan akses admin. Minta admin lain jika perlu.</div>
+              ) : adalahAdmin ? (
                 <div className="pf-grid" style={{ marginTop: 0 }}>
                   <label>Peran<select value={a.role} onChange={e => ubah(a, { role: e.target.value })}>{Object.entries(ROLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
                   <label>PMI<select value={a.organisasi_id || ''} disabled={a.role !== 'operator'} onChange={e => ubah(a, { organisasi_id: e.target.value || null })}><option value="">{a.role === 'operator' ? 'Pilih PMI…' : '-'}</option>{orgs.map(o => <option key={o.id} value={o.id}>{o.nama}</option>)}</select></label>

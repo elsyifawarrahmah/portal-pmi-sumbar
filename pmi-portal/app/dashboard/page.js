@@ -50,6 +50,7 @@ export default function Dashboard() {
   const [orgSaya, setOrgSaya] = useState(null)
   const [agt, setAgt] = useState([])
   const [loading, setLoading] = useState(true)
+  const [terbatas, setTerbatas] = useState(false) // operator PMI kab/kota: dashboard khusus Relawan
 
   useEffect(() => { load() }, [])
 
@@ -61,14 +62,14 @@ export default function Dashboard() {
       const r = await supabase.from('profiles').select('nama_lengkap, role, organisasi_id').eq('id', uid).maybeSingle()
       p = r.data; setProfil(p)
     }
-    // Operator PMI kab/kota hanya mengakses bagian Relawan
+    // Operator PMI kab/kota hanya mengakses bagian Relawan. Operator PMI Provinsi memakai dashboard lengkap seperti admin.
     if (p?.role === 'operator') {
       const [o, g] = await Promise.all([
         p.organisasi_id ? supabase.from('pmi_organisasi').select('nama, jenis').eq('id', p.organisasi_id).maybeSingle() : Promise.resolve({ data: null }),
         supabase.from('relawan_anggota').select('status, jenis'),
       ])
-      setOrgSaya(o.data); setAgt(g.data || []); setLoading(false)
-      return
+      setOrgSaya(o.data)
+      if (o.data?.jenis !== 'provinsi') { setAgt(g.data || []); setTerbatas(true); setLoading(false); return }
     }
     const [l, a, d] = await Promise.all([
       supabase.from('logistik').select('*, profiles(nama_lengkap)').order('created_at', { ascending: false }),
@@ -116,7 +117,7 @@ export default function Dashboard() {
     </Link>
   )
 
-  if (profil?.role === 'operator') {
+  if (terbatas) {
     const hit = f => agt.filter(f).length
     const tilesOp = [
       { href: '/relawan/anggota', label: 'Anggota & Verifikasi', ikon: 'orang2', tone: '#C2570C', pale: '#FEE9D8' },

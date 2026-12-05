@@ -8,6 +8,7 @@ export default function DataUserPage() {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [myRole, setMyRole] = useState('viewer')
+  const [myId, setMyId] = useState(null)
   const [search, setSearch] = useState('')
 
   const isAdmin = myRole === 'admin'
@@ -23,6 +24,7 @@ export default function DataUserPage() {
     if (userData?.user) {
       const { data: profile } = await supabase.from('profiles').select('role').eq('id', userData.user.id).single()
       if (profile) setMyRole(profile.role)
+      setMyId(userData.user.id)
     }
     const { data } = await supabase.from('profiles').select('*').order('nama_lengkap')
     setUsers(data || [])
@@ -95,7 +97,7 @@ export default function DataUserPage() {
                       <td><span className="tag" style={u.role==='admin' ? {background:'var(--stock-bg)',color:'var(--stock)'} : {background:'var(--cream)',color:'var(--ink-soft)'}}>{u.role}</span></td>
                       <td style={{fontSize:12.5,color:'var(--ink-soft)'}}>{u.last_seen ? new Date(u.last_seen).toLocaleString('id-ID') : 'Belum pernah'}</td>
                       <td>
-                        <select value={u.role} onChange={e=>ubahRole(u.id, e.target.value)} style={{padding:'5px 8px',fontSize:12.5}}>
+                        <select value={u.role} disabled={u.id===myId} title={u.id===myId ? 'Peran akun sendiri tidak bisa diubah dari sini' : undefined} onChange={e=>ubahRole(u.id, e.target.value)} style={{padding:'5px 8px',fontSize:12.5}}>
                           <option value="admin">admin</option>
                           <option value="viewer">viewer</option>
                         </select>

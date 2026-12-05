@@ -98,3 +98,18 @@ Yang berubah:
 
 Hak akses: admin dan operator PMI kota/kabupaten menandai/memindahkan/menghapus titik sekolah PMI-nya sendiri. Operator Provinsi melihat semua sekolah tetapi tidak mengubahnya.
 Catatan: peta dasar dan pencarian lokasi memakai OpenStreetMap (butuh internet).
+
+---
+
+## BAGIAN 7 — Operator PMI Provinsi = tampilan lengkap
+
+Jalankan `supabase-migrasi-operator-prov.sql` di Supabase SQL Editor (setelah dua migrasi relawan sebelumnya), lalu deploy kode terbaru.
+
+- **Operator PMI kab/kota**: tetap hanya Dashboard + Relawan.
+- **Operator PMI Provinsi**: dashboard lengkap, semua menu, dan data (logistik, donasi, dst) seperti petugas; bisa melihat daftar akun. Tetap khusus admin: mengubah peran akun, mengubah data Relawan lama, dan menambah operator tingkat Provinsi. Operator Provinsi tidak menyetujui pendaftar PMI lain (hanya memantau).
+- Admin tidak bisa mengubah peran akunnya sendiri dari halaman Operator maupun Data User (dikunci supaya tidak kehilangan akses admin).
+- Memulihkan admin yang terlanjur berubah peran (jalankan di SQL Editor, ganti emailnya):
+  ```sql
+  update public.profiles set role = 'admin', organisasi_id = null
+  where id = (select id from auth.users where email = 'EMAIL@contoh.com');
+  ```
