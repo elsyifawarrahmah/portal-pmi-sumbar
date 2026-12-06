@@ -28,8 +28,10 @@ export async function middleware(request) {
   const isLoginPage = request.nextUrl.pathname === '/login'
   // Halaman pendaftaran relawan (dibuka lewat QR) harus bisa diakses tanpa login
   const isPublic = request.nextUrl.pathname === '/daftar' || request.nextUrl.pathname.startsWith('/daftar/')
+  // Jadwal backup dari Vercel Cron tidak membawa sesi login; rutenya sendiri yang memeriksa kunci rahasia (CRON_SECRET) atau admin
+  const isCron = request.nextUrl.pathname === '/api/backup/harian'
 
-  if (!user && !isLoginPage && !isPublic) {
+  if (!user && !isLoginPage && !isPublic && !isCron) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
   if (user && isLoginPage) {

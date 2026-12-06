@@ -10,6 +10,10 @@ export default function BackupPage() {
   const [peran, setPeran] = useState(undefined) // undefined = memuat
   const [terakhirLokal, setTerakhirLokal] = useState(null)
   const [muatJson, setMuatJson] = useState(false)
+  const [oto, setOto] = useState(null)        // daftar backup otomatis dari server
+  const [otoGalat, setOtoGalat] = useState('')
+  const [otoJalan, setOtoJalan] = useState(false)
+  const [otoPesan, setOtoPesan] = useState('')
 
   useEffect(() => {
     ;(async () => {
@@ -194,6 +198,40 @@ export default function BackupPage() {
     setLoading(false)
   }
 
+  async function muatOto() {
+    try {
+      const r = await fetch('/api/backup/daftar', { cache: 'no-store' })
+      const j = await r.json()
+      if (!r.ok) { setOtoGalat(j.pesan || 'Gagal memuat daftar backup otomatis.'); return }
+      setOtoGalat(''); setOto(j)
+    } catch (e) { setOtoGalat('Gagal memuat daftar backup otomatis. Periksa internet lalu muat ulang.') }
+  }
+  useEffect(() => { if (peran === 'admin') muatOto() }, [peran])
+
+  async function jalankanOto() {
+    setOtoJalan(true); setOtoPesan('')
+    try {
+      const r = await fetch('/api/backup/harian', { method: 'POST' })
+      const j = await r.json().catch(() => ({}))
+      setOtoPesan(r.ok ? `Backup selesai: ${(j.total_baris || 0).toLocaleString('id-ID')} baris disimpan.` : (j.pesan || 'Backup gagal.'))
+    } catch (e) { setOtoPesan('Backup gagal. Periksa internet lalu coba lagi.') }
+    setOtoJalan(false); muatOto()
+  }
+  async function unduhOto(nama) {
+    try {
+      const r = await fetch('/api/backup/unduh?nama=' + encodeURIComponent(nama), { cache: 'no-store' })
+      const j = await r.json()
+      if (!r.ok || !j.url) { alert(j.pesan || 'Gagal membuat tautan unduh.'); return }
+      window.location.href = j.url
+    } catch (e) { alert('Gagal mengunduh. Periksa internet lalu coba lagi.') }
+  }
+  const ukuranTeks = n => n == null ? '' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'
+  const perTanggal = {}
+  ;(oto?.berkas || []).forEach(b => { const t = b.nama.slice(0, 10); (perTanggal[t] = perTanggal[t] || {})[b.nama.endsWith('.xlsx') ? 'xlsx' : 'json'] = b })
+  const tanggalOto = Object.keys(perTanggal).sort().reverse()
+  const stOto = oto?.status
+  const umurOto = stOto?.waktu ? Math.floor((Date.now() - new Date(stOto.waktu).getTime()) / 86400000) : null
+
   // Salinan mentah semua tabel (JSON): dipakai untuk memulihkan data, bukan untuk dibaca manusia
   async function buatJson() {
     setMuatJson(true)
@@ -269,8 +307,44 @@ export default function BackupPage() {
           </div>
         </div>
 
+        <div className="panel" style={{marginTop:14}}>
+          <div className="panel-body" style={{padding:24}}>
+            <h3 style={{margin:'0 0 6px', textAlign:'center'}}>3. Backup otomatis harian</h3>
+            <p style={{color:'var(--ink-soft)', fontSize:13.5, maxWidth:560, margin:'0 auto 14px', textAlign:'center'}}>
+              Server menyalin semua data setiap hari pukul 02.00 WIB dan menyimpannya 30 hari terakhir di penyimpanan privat. Semua admin bisa mengunduhnya di sini tanpa perlu akun GitHub.
+            </p>
+
+            {otoGalat && <div className="kosong" role="alert" style={{marginBottom:12, borderColor:'#E0A020'}}>{otoGalat}</div>}
+            {oto && !oto.siap.layanan && <div className="kosong" style={{marginBottom:12, borderColor:'#E0A020'}}>Backup otomatis belum aktif. Pasang <b>SUPABASE_SERVICE_ROLE_KEY</b> di Vercel (Settings, Environment Variables) lalu Redeploy.</div>}
+            {oto && oto.siap.layanan && !oto.siap.jadwal && <div className="kosong" style={{marginBottom:12, borderColor:'#E0A020'}}>Jadwal harian belum aktif. Pasang <b>CRON_SECRET</b> (teks acak minimal 16 karakter) di Vercel lalu Redeploy. Tombol "Buat backup sekarang" di bawah tetap bisa dipakai.</div>}
+            {stOto && stOto.ok === false && <div className="kosong" role="alert" style={{marginBottom:12, borderColor:'#B3261E', color:'#B3261E'}}>Backup otomatis terakhir <b>GAGAL</b> ({new Date(stOto.waktu).toLocaleString('id-ID')}): {stOto.pesan}</div>}
+            {stOto && stOto.ok && umurOto > 2 && <div className="kosong" style={{marginBottom:12, borderColor:'#E0A020'}}>Backup otomatis terakhir sudah {umurOto} hari lalu. Jadwal harian mungkin tidak berjalan; periksa pengaturan Vercel.</div>}
+            {oto && oto.siap.layanan && !stOto && tanggalOto.length === 0 && <div className="agt-sub" style={{textAlign:'center', marginBottom:12}}>Belum ada backup otomatis. Tekan tombol di bawah untuk mencoba sekarang.</div>}
+            {stOto && stOto.ok && <div style={{textAlign:'center', fontSize:12.5, color:'var(--stock)', marginBottom:12}}>✓ Backup otomatis terakhir: {new Date(stOto.waktu).toLocaleString('id-ID')} · {stOto.total_baris?.toLocaleString('id-ID')} baris</div>}
+
+            <div style={{textAlign:'center', marginBottom:14}}>
+              <button className="btn btn-ghost" onClick={jalankanOto} disabled={otoJalan || !oto?.siap?.layanan} style={{padding:'10px 22px'}}>{otoJalan ? 'Menyalin data…' : 'Buat backup sekarang'}</button>
+              {otoPesan && <div style={{marginTop:8, fontSize:13}} role="status">{otoPesan}</div>}
+            </div>
+
+            {tanggalOto.length > 0 && (
+              <div style={{maxHeight:300, overflow:'auto', border:'1px solid var(--line)', borderRadius:10}}>
+                {tanggalOto.map(t => (
+                  <div key={t} style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, padding:'9px 12px', borderBottom:'1px dashed var(--line)', flexWrap:'wrap'}}>
+                    <b style={{fontSize:14}}>{new Date(t + 'T00:00:00').toLocaleDateString('id-ID', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</b>
+                    <span style={{display:'flex', gap:8}}>
+                      {perTanggal[t].xlsx && <button className="btn btn-ghost" onClick={() => unduhOto(perTanggal[t].xlsx.nama)}>Excel {ukuranTeks(perTanggal[t].xlsx.ukuran)}</button>}
+                      {perTanggal[t].json && <button className="btn btn-ghost" onClick={() => unduhOto(perTanggal[t].json.nama)}>JSON {ukuranTeks(perTanggal[t].json.ukuran)}</button>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
         <div style={{fontSize:12.5, color:'var(--ink-soft)', background:'var(--cream)', padding:14, borderRadius:10, marginTop:14, lineHeight:1.6}}>
-          <strong>Aturan sederhana:</strong> unduh kedua file setiap minggu, simpan di Google Drive bersama PMI Sumbar <b>dengan akses terbatas</b>, dan jangan dikirim lewat grup WhatsApp. File ini berisi data pribadi, termasuk data anak di bawah 18 tahun.
+          <strong>Aturan sederhana:</strong> backup otomatis tersimpan di proyek Supabase yang sama, jadi bila proyeknya sendiri bermasalah, ia ikut hilang. Karena itu unduh salinan setiap minggu dan simpan di Google Drive bersama PMI Sumbar <b>dengan akses terbatas</b>. Jangan dikirim lewat grup WhatsApp. File ini berisi data pribadi, termasuk data anak di bawah 18 tahun.
           <br /><strong>Belum termasuk:</strong> foto dan berkas yang diunggah (hanya tautannya yang tersimpan di file ini).
         </div>
       </div>

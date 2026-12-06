@@ -1,0 +1,5 @@
+{
+  "crons": [
+    { "path": "/api/backup/harian", "schedule": "0 19 * * *" }
+  ]
+}

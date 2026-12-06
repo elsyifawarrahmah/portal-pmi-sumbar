@@ -1,11 +1,12 @@
 # Backup dan Pemulihan Data — Portal Data PMI Sumbar
 
 ## Kenapa perlu
-Paket **gratis** Supabase **tidak membuat backup otomatis** (backup harian 7 hari baru ada di paket Pro). Jadi kalau data terhapus atau proyek bermasalah, tanpa cadangan buatan sendiri data bisa hilang. Ada tiga lapis pengaman di bawah ini; **pasang lapis 1 dan 2**.
+Paket **gratis** Supabase **tidak membuat backup otomatis** (backup harian 7 hari baru ada di paket Pro). Jadi kalau data terhapus atau proyek bermasalah, tanpa cadangan buatan sendiri data bisa hilang. Ada beberapa lapis pengaman di bawah ini; **pasang minimal 1 dan 1b**, dan 2 bila repo sudah privat.
 
 | Lapis | Apa | Kapan | Siapa |
 |---|---|---|---|
 | 1 | Menu **Backup Data** di aplikasi (Excel + JSON) | Seminggu sekali | Admin, manual |
+| 1b | **Backup otomatis di aplikasi** (Vercel Cron), bisa diunduh semua admin | Tiap hari 02:00 WIB | Otomatis |
 | 2 | Backup database otomatis terenkripsi (GitHub Actions) | Tiap hari 02:00 WIB | Otomatis |
 | 3 | (Opsional) Upgrade Supabase ke Pro | Backup harian bawaan + proyek tidak dijeda | Pengurus |
 
@@ -19,6 +20,30 @@ Paket **gratis** Supabase **tidak membuat backup otomatis** (backup harian 7 har
 
 Isi: semua tabel, termasuk relawan terdaftar lewat QR, kode QR, dan titik sekolah. Semua baris diambil (tidak terpotong 1.000 baris).
 Belum termasuk: foto/berkas yang diunggah (hanya tautannya).
+
+---
+
+## Lapis 1b — Backup otomatis di aplikasi (semua admin bisa unduh)
+Tiap hari server menyalin semua tabel menjadi `AAAA-MM-DD.xlsx` (untuk dibaca) dan `AAAA-MM-DD.json.gz` (untuk memulihkan), disimpan di penyimpanan Supabase yang **privat** (bucket `backup-harian`, dibuat otomatis). Disimpan 30 hari terakhir, yang lebih lama dihapus otomatis. Daftarnya muncul di **Pengaturan > Backup Data**, bagian **3. Backup otomatis harian**, dan **semua admin web** bisa mengunduhnya. Tidak perlu akun GitHub.
+
+### Pasang (sekali)
+1. Vercel > proyek > **Settings > Environment Variables**, tambahkan (centang *Production*):
+   - `SUPABASE_SERVICE_ROLE_KEY` = kunci **service_role/secret** dari Supabase (Project Settings > API Keys). Rahasia, jangan dibagikan.
+   - `CRON_SECRET` = teks acak **minimal 16 karakter** (buat sendiri, mis. 32 karakter dari pengelola kata sandi). Vercel memakainya untuk membuktikan bahwa jadwal berasal dari Vercel.
+2. **Redeploy** (Deployments > titik tiga di deploy terbaru > Redeploy).
+3. Login sebagai admin > **Pengaturan > Backup Data** > bagian 3 > **Buat backup sekarang**. Harus muncul "Backup selesai" dan berkas hari ini ada di daftar. Coba unduh dan buka Excel-nya.
+4. Jadwal harian ada di `vercel.json` (02:00 WIB). Periksa di Vercel > **Settings > Cron Jobs** bahwa `/api/backup/harian` terdaftar. Di paket Hobby waktu jalan bisa meleset beberapa menit dalam jam yang sama.
+5. **Pastikan bucket benar-benar privat.** Di Supabase SQL Editor jalankan:
+   ```sql
+   select policyname, roles, cmd, qual from pg_policies where schemaname = 'storage' and tablename = 'objects';
+   ```
+   Setiap kebijakan harus menyebut bucket tertentu (mis. `bucket_id = 'bukti-surat'`). Bila ada yang berlaku untuk semua bucket, perketat dulu karena bisa membuka backup.
+
+### Bila ada masalah
+- Halaman menampilkan peringatan merah bila backup terakhir **gagal** (beserta tabel penyebabnya), dan peringatan kuning bila sudah lebih dari 2 hari tidak ada backup baru.
+- Backup yang gagal tidak disimpan dan **tidak menghapus** backup lama yang utuh.
+- Batasan: backup ini tersimpan di proyek Supabase yang sama. Bila proyeknya sendiri bermasalah, ia ikut hilang, jadi tetap unduh salinan mingguan ke Google Drive (Lapis 1) atau pasang Lapis 2.
+- Isi file JSON adalah data mentah. Memulihkannya ke database baru membutuhkan skrip impor (belum disertakan); minta dibuatkan bila diperlukan. Untuk pemulihan penuh lebih mudah memakai Lapis 2 atau backup Supabase Pro.
 
 ---
 
