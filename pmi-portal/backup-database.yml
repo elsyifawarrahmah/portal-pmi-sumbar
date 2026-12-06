@@ -1,0 +1,91 @@
+# Backup database Supabase otomatis tiap hari, dienkripsi, disimpan sebagai artifact GitHub (90 hari).
+# Paket gratis Supabase TIDAK membuat backup otomatis, jadi ini jaring pengaman utama.
+# Panduan pemasangan dan pemulihan: pmi-portal/BACKUP-DAN-PEMULIHAN.md
+# PASANG: salin isi file ini ke .github/workflows/backup-database.yml (lihat panduan, "Pasang" langkah 0).
+name: Backup database harian (terenkripsi)
+
+on:
+  schedule:
+    - cron: '0 19 * * *'   # 19:00 UTC = 02:00 WIB
+  workflow_dispatch:        # bisa dijalankan manual: tab Actions > pilih workflow ini > Run workflow
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Pastikan repo PRIVAT (backup berisi data pribadi, termasuk anak)
+        env:
+          PRIVAT: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PRIVAT" != "true" ]; then
+            echo "::error::Repo ini PUBLIK, backup tidak dijalankan karena hasilnya bisa diunduh publik. Jadikan repo privat: Settings > General > Danger Zone > Change repository visibility."
+            exit 1
+          fi
+
+      - name: Periksa secret
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Secret SUPABASE_DB_URL dan/atau BACKUP_PASSPHRASE belum diisi (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          if [ ${#BACKUP_PASSPHRASE} -lt 20 ]; then
+            echo "::error::BACKUP_PASSPHRASE terlalu pendek. Pakai minimal 20 karakter acak."
+            exit 1
+          fi
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump skema dan data (schema public)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir hasil
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f hasil/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f hasil/data.sql --data-only --use-copy
+
+      - name: Dump akun login (schema auth, upaya terbaik)
+        continue-on-error: true
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f hasil/auth.sql --data-only --use-copy -s auth \
+            || echo "::warning::Dump akun login (auth) gagal. Backup data utama tetap dibuat; akun login perlu dibuat ulang bila pemulihan diperlukan."
+
+      - name: Periksa hasil dump tidak kosong
+        run: |
+          set -euo pipefail
+          test "$(wc -c < hasil/schema.sql)" -gt 2000 || { echo "::error::schema.sql terlalu kecil, dump dianggap gagal"; exit 1; }
+          test "$(wc -c < hasil/data.sql)" -gt 500 || { echo "::error::data.sql terlalu kecil, dump dianggap gagal"; exit 1; }
+          grep -q "pmi_organisasi" hasil/schema.sql || { echo "::error::Tabel pmi_organisasi tidak ada di dump, dump dianggap gagal"; exit 1; }
+          echo "schema.sql: $(wc -c < hasil/schema.sql) byte | data.sql: $(wc -c < hasil/data.sql) byte"
+
+      - name: Kompres dan enkripsi (AES-256)
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          NAMA="backup-pmi-sumbar-$(date -u +%Y%m%d)"
+          tar czf "$NAMA.tar.gz" hasil
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "$NAMA.tar.gz.gpg" "$NAMA.tar.gz"
+          rm -rf hasil "$NAMA.tar.gz"
+          ls -l *.gpg
+          echo "NAMA_BERKAS=$NAMA" >> "$GITHUB_ENV"
+
+      - name: Simpan sebagai artifact (90 hari)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAMA_BERKAS }}
+          path: ${{ env.NAMA_BERKAS }}.tar.gz.gpg
+          retention-days: 90
+          if-no-files-found: error
