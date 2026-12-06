@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
 import Sidebar from '@/components/Sidebar'
 
@@ -7,38 +7,80 @@ export default function BackupPage() {
   const supabase = createClient()
   const [loading, setLoading] = useState(false)
   const [lastBackup, setLastBackup] = useState(null)
+  const [peran, setPeran] = useState(undefined) // undefined = memuat
+  const [terakhirLokal, setTerakhirLokal] = useState(null)
+  const [muatJson, setMuatJson] = useState(false)
+
+  useEffect(() => {
+    ;(async () => {
+      const { data: u } = await supabase.auth.getUser()
+      let r = ''
+      if (u?.user) { const x = await supabase.from('profiles').select('role').eq('id', u.user.id).maybeSingle(); r = x.data?.role || '' }
+      setPeran(r)
+      try { const t = localStorage.getItem('backupTerakhir'); if (t) setTerakhirLokal(new Date(t)) } catch (e) {}
+    })()
+  }, [])
+  const catatBackup = () => { const n = new Date(); setLastBackup(n); setTerakhirLokal(n); try { localStorage.setItem('backupTerakhir', n.toISOString()) } catch (e) {} }
+  const hariSejak = terakhirLokal ? Math.floor((Date.now() - terakhirLokal.getTime()) / 86400000) : null
+
+  // Supabase membatasi 1.000 baris per permintaan. Ambil semuanya per 1.000 baris supaya tabel besar tidak terpotong.
+  // Urutan tambahan berdasarkan id menjaga halaman tidak tumpang tindih; bila tabel tidak punya kolom id, dicoba lagi tanpa itu.
+  async function semua(bangun) {
+    const ambil = async urutId => {
+      let hasil = []
+      for (let dari = 0; dari < 500000; dari += 1000) {
+        let q = bangun()
+        if (urutId) q = q.order('id', { ascending: true })
+        const { data, error } = await q.range(dari, dari + 999)
+        if (error) return { data: hasil, error }
+        hasil = hasil.concat(data || [])
+        if ((data || []).length < 1000) break
+      }
+      return { data: hasil, error: null }
+    }
+    let r = await ambil(true)
+    if (r.error && (r.error.code === '42703' || /column .*id/i.test(r.error.message || ''))) r = await ambil(false)
+    return r
+  }
+  const tabelHilang = e => !e || e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache|Could not find the table/i.test(e.message || '')
 
   async function buatBackup() {
     setLoading(true)
     try {
       const XLSX = await import('xlsx')
 
-      const [logistik, air, donasi, barangKeluar, pengadaan, users, layananKes, kegBersih, unitPerl, alatKes, orgData, pengData, relData, unitOrg, udok, pRen, pJad, pSdm, kLay, kKap, kPas, kRen, kAkt, kPet] = await Promise.all([
-        supabase.from('logistik').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false }),
-        supabase.from('distribusi_air').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false }),
-        supabase.from('donasi').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false }),
-        supabase.from('barang_keluar').select('*, petugas:petugas_id(nama_lengkap)').order('tanggal', { ascending: false }),
-        supabase.from('pengadaan').select('*, petugas:petugas_id(nama_lengkap)').order('tanggal_pengajuan', { ascending: false }),
-        supabase.from('profiles').select('nama_lengkap, email, role, last_seen'),
-        supabase.from('layanan_kesehatan').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false }),
-        supabase.from('kegiatan_bersih').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false }),
-        supabase.from('unit_perlengkapan').select('*, profiles:petugas_id(nama_lengkap)').order('created_at', { ascending: false }),
-        supabase.from('alat_kesehatan').select('*, profiles:petugas_id(nama_lengkap)').order('created_at', { ascending: false }),
-        supabase.from('pmi_organisasi').select('*').order('urut'),
-        supabase.from('pmi_pengurus').select('kelompok, jabatan, nama, urut, pmi_organisasi(nama, urut, masa_bakti)'),
-        supabase.from('relawan').select('*, pmi_organisasi(nama, urut)'),
-        supabase.from('pmi_unit').select('*, pmi_organisasi(nama)'),
-        supabase.from('unit_dokumen').select('*').order('tanggal', { ascending: false }),
-        supabase.from('pusdiklat_rencana').select('*').order('tahun').order('bulan'),
-        supabase.from('pusdiklat_jadwal').select('*').order('tgl_mulai'),
-        supabase.from('pusdiklat_sdm_terlatih').select('*').order('tahun').order('bulan'),
-        supabase.from('klinik_layanan').select('*'),
-        supabase.from('klinik_kapitasi').select('*').order('tahun').order('bulan'),
-        supabase.from('klinik_pasien_harian').select('*').order('tanggal').range(0, 9999),
-        supabase.from('klinik_rencana_giat').select('*').order('tahun').order('bulan'),
-        supabase.from('klinik_aktivitas').select('*').order('tanggal'),
-        supabase.from('klinik_jadwal_petugas').select('*').order('minggu_mulai'),
+      const [logistik, air, donasi, barangKeluar, pengadaan, users, layananKes, kegBersih, unitPerl, alatKes, orgData, pengData, relData, unitOrg, udok, pRen, pJad, pSdm, kLay, kKap, kPas, kRen, kAkt, kPet, rAgt, rQr, rSek] = await Promise.all([
+        semua(() => supabase.from('logistik').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false })),
+        semua(() => supabase.from('distribusi_air').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false })),
+        semua(() => supabase.from('donasi').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false })),
+        semua(() => supabase.from('barang_keluar').select('*, petugas:petugas_id(nama_lengkap)').order('tanggal', { ascending: false })),
+        semua(() => supabase.from('pengadaan').select('*, petugas:petugas_id(nama_lengkap)').order('tanggal_pengajuan', { ascending: false })),
+        semua(() => supabase.from('profiles').select('nama_lengkap, email, role, last_seen')),
+        semua(() => supabase.from('layanan_kesehatan').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false })),
+        semua(() => supabase.from('kegiatan_bersih').select('*, profiles:petugas_id(nama_lengkap)').order('tanggal', { ascending: false })),
+        semua(() => supabase.from('unit_perlengkapan').select('*, profiles:petugas_id(nama_lengkap)').order('created_at', { ascending: false })),
+        semua(() => supabase.from('alat_kesehatan').select('*, profiles:petugas_id(nama_lengkap)').order('created_at', { ascending: false })),
+        semua(() => supabase.from('pmi_organisasi').select('*').order('urut')),
+        semua(() => supabase.from('pmi_pengurus').select('kelompok, jabatan, nama, urut, pmi_organisasi(nama, urut, masa_bakti)')),
+        semua(() => supabase.from('relawan').select('*, pmi_organisasi(nama, urut)')),
+        semua(() => supabase.from('pmi_unit').select('*, pmi_organisasi(nama)')),
+        semua(() => supabase.from('unit_dokumen').select('*').order('tanggal', { ascending: false })),
+        semua(() => supabase.from('pusdiklat_rencana').select('*').order('tahun').order('bulan')),
+        semua(() => supabase.from('pusdiklat_jadwal').select('*').order('tgl_mulai')),
+        semua(() => supabase.from('pusdiklat_sdm_terlatih').select('*').order('tahun').order('bulan')),
+        semua(() => supabase.from('klinik_layanan').select('*')),
+        semua(() => supabase.from('klinik_kapitasi').select('*').order('tahun').order('bulan')),
+        semua(() => supabase.from('klinik_pasien_harian').select('*').order('tanggal')),
+        semua(() => supabase.from('klinik_rencana_giat').select('*').order('tahun').order('bulan')),
+        semua(() => supabase.from('klinik_aktivitas').select('*').order('tanggal')),
+        semua(() => supabase.from('klinik_jadwal_petugas').select('*').order('minggu_mulai')),
+        semua(() => supabase.from('relawan_anggota').select('*').order('created_at', { ascending: false })),
+        semua(() => supabase.from('relawan_qr').select('*').order('created_at', { ascending: false })),
+        semua(() => supabase.from('relawan_sekolah').select('*').order('nama')),
       ])
+      // Peringatan bila ada tabel yang gagal dibaca (bukan sekadar belum dibuat), supaya backup tidak diam-diam kurang lengkap
+      const namaTabel = ['logistik', 'distribusi_air', 'donasi', 'barang_keluar', 'pengadaan', 'profiles', 'layanan_kesehatan', 'kegiatan_bersih', 'unit_perlengkapan', 'alat_kesehatan', 'pmi_organisasi', 'pmi_pengurus', 'relawan', 'pmi_unit', 'unit_dokumen', 'pusdiklat_rencana', 'pusdiklat_jadwal', 'pusdiklat_sdm_terlatih', 'klinik_layanan', 'klinik_kapitasi', 'klinik_pasien_harian', 'klinik_rencana_giat', 'klinik_aktivitas', 'klinik_jadwal_petugas', 'relawan_anggota', 'relawan_qr', 'relawan_sekolah']
+      const gagal = [logistik, air, donasi, barangKeluar, pengadaan, users, layananKes, kegBersih, unitPerl, alatKes, orgData, pengData, relData, unitOrg, udok, pRen, pJad, pSdm, kLay, kKap, kPas, kRen, kAkt, kPet, rAgt, rQr, rSek].map((r, i) => (r.error && !tabelHilang(r.error) ? namaTabel[i] : null)).filter(Boolean)
 
       const wb = XLSX.utils.book_new()
 
@@ -124,33 +166,100 @@ export default function BackupPage() {
         'Terakhir Aktif': r.last_seen ? new Date(r.last_seen).toLocaleString('id-ID') : '',
       }))), 'Data User')
 
+      // Relawan terdaftar lewat QR, kode QR, dan titik sekolah (kosong bila belum dipakai)
+      const namaOrg = id => (orgData.data || []).find(o => o.id === id)?.nama || ''
+      const namaSek = id => (rSek.data || []).find(x => x.id === id)?.nama || ''
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet((rAgt.data || []).map(r => ({
+        'PMI': namaOrg(r.organisasi_id), 'Jenis': r.jenis, 'Status': r.status, 'Nama': r.nama_lengkap, 'Jenis Kelamin': r.jenis_kelamin || '',
+        'Tanggal Lahir': r.tanggal_lahir || '', 'Asal Sekolah/Instansi': r.asal || '', 'Sekolah (Peta)': namaSek(r.sekolah_id), 'Kelas': r.kelas || '',
+        'Alamat': r.alamat || '', 'No HP': r.no_hp || '', 'Email': r.email || '', 'Gol. Darah': r.gol_darah || '',
+        'Orang Tua/Wali/Kontak Darurat': r.kontak_darurat_nama || '', 'HP Orang Tua/Wali': r.kontak_darurat_hp || '',
+        'Persetujuan Wali': r.persetujuan_wali ? 'Ya' : '', 'Tanggal Daftar': r.created_at ? new Date(r.created_at).toLocaleString('id-ID') : '', 'Sumber': r.sumber || '',
+      }))), 'Relawan Terdaftar (QR)')
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet((rQr.data || []).map(r => ({
+        'PMI': namaOrg(r.organisasi_id), 'Jenis': r.jenis || 'Semua', 'Sekolah/Instansi': namaSek(r.sekolah_id) || r.asal || '', 'Status': r.aktif ? 'Aktif' : 'Ditutup',
+        'Berlaku Sampai': r.berlaku_sampai || '', 'Kuota': r.kuota ?? '', 'Dibuat': r.created_at ? new Date(r.created_at).toLocaleString('id-ID') : '',
+      }))), 'Kode QR')
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet((rSek.data || []).map(r => ({
+        'PMI': namaOrg(r.organisasi_id), 'Sekolah': r.nama, 'Alamat': r.alamat || '', 'Latitude': r.lat, 'Longitude': r.lng,
+      }))), 'Peta Sekolah')
+
       const filename = `Backup-Portal-Logistik-PMI-Sumbar-${new Date().toISOString().slice(0,10)}.xlsx`
       XLSX.writeFile(wb, filename)
-      setLastBackup(new Date())
+      catatBackup()
+      if (gagal.length) alert('Backup terunduh, tetapi tabel berikut gagal dibaca penuh sehingga mungkin kurang lengkap: ' + gagal.join(', ') + '. Coba lagi atau hubungi admin.')
     } catch (e) {
       alert('Gagal membuat backup: ' + e.message)
     }
     setLoading(false)
   }
 
+  // Salinan mentah semua tabel (JSON): dipakai untuk memulihkan data, bukan untuk dibaca manusia
+  async function buatJson() {
+    setMuatJson(true)
+    try {
+      const tabel = ['logistik', 'distribusi_air', 'donasi', 'barang_keluar', 'pengadaan', 'profiles', 'layanan_kesehatan', 'kegiatan_bersih', 'unit_perlengkapan', 'alat_kesehatan', 'pmi_organisasi', 'pmi_pengurus', 'relawan', 'pmi_unit', 'unit_dokumen', 'pusdiklat_rencana', 'pusdiklat_jadwal', 'pusdiklat_sdm_terlatih', 'klinik_layanan', 'klinik_kapitasi', 'klinik_pasien_harian', 'klinik_rencana_giat', 'klinik_aktivitas', 'klinik_jadwal_petugas', 'relawan_anggota', 'relawan_qr', 'relawan_sekolah']
+      const isi = {}, gagal = []
+      for (const t of tabel) {
+        const r = await semua(() => supabase.from(t).select('*'))
+        if (r.error) { if (!tabelHilang(r.error)) gagal.push(t) } else isi[t] = r.data
+      }
+      const berkas = JSON.stringify({
+        dibuat: new Date().toISOString(), aplikasi: 'portal-data-pmi-sumbar',
+        jumlah_baris: Object.fromEntries(Object.entries(isi).map(([k, v]) => [k, v.length])), tabel: isi,
+      })
+      const url = URL.createObjectURL(new Blob([berkas], { type: 'application/json' }))
+      const el = document.createElement('a'); el.href = url; el.download = `Backup-Mentah-PMI-Sumbar-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000)
+      catatBackup()
+      if (gagal.length) alert('Salinan terunduh, tetapi tabel berikut gagal dibaca penuh: ' + gagal.join(', ') + '. Coba lagi atau hubungi admin.')
+    } catch (e) {
+      alert('Gagal membuat salinan mentah: ' + e.message)
+    }
+    setMuatJson(false)
+  }
+
+  if (peran === undefined) return <div className="app"><Sidebar /><div className="main"><div className="kosong">Memuat…</div></div></div>
+  if (peran !== 'admin') return (
+    <div className="app"><Sidebar /><div className="main">
+      <div className="topbar"><div><h1>Backup Data</h1><p className="desc">Halaman ini khusus admin karena berisi seluruh data, termasuk data pribadi pendaftar relawan.</p></div></div>
+    </div></div>
+  )
+
   return (
     <div className="app">
       <Sidebar />
       <div className="main">
         <div className="topbar">
-          <div><h1>Backup Data</h1><p className="desc">Unduh semua data sekaligus dalam satu file Excel, sebagai arsip cadangan.</p></div>
+          <div><h1>Backup Data</h1><p className="desc">Unduh seluruh data sebagai arsip cadangan di luar server. Paket gratis Supabase tidak membuat backup otomatis, jadi file ini penting.</p></div>
         </div>
+
+        {hariSejak === null ? (
+          <div className="kosong" style={{ marginBottom: 14, borderColor: '#E0A020' }}>Belum ada backup yang tercatat di perangkat ini. Buat backup sekarang.</div>
+        ) : hariSejak > 7 ? (
+          <div className="kosong" style={{ marginBottom: 14, borderColor: '#E0A020' }}>Backup terakhir di perangkat ini {hariSejak} hari lalu ({terakhirLokal.toLocaleDateString('id-ID')}). Sebaiknya buat yang baru.</div>
+        ) : null}
 
         <div className="panel">
           <div className="panel-body" style={{padding:28, textAlign:'center'}}>
-            
-            <h3 style={{margin:'0 0 8px'}}>Backup Lengkap Portal Logistik</h3>
-            <p style={{color:'var(--ink-soft)', fontSize:13.5, maxWidth:440, margin:'0 auto 20px'}}>
-              File Excel ini berisi sheet: Logistik Masuk, Distribusi Air, Donasi Barang, Distribusi Barang Bantuan, Pengadaan, Layanan Kesehatan, WASH, Produksi Unit, Alat Kesehatan, Organisasi (Ketua & Markas), Kepengurusan, Relawan, Pusdiklat & Klinik (lama), 5 sheet Pusdiklat, 7 sheet Klinik, dan Data User.
-              Simpan file ini secara berkala di komputer/Google Drive kantor sebagai cadangan.
+            <h3 style={{margin:'0 0 8px'}}>1. Backup Excel (untuk dibaca dan dilaporkan)</h3>
+            <p style={{color:'var(--ink-soft)', fontSize:13.5, maxWidth:520, margin:'0 auto 20px'}}>
+              Satu file Excel berisi semua data: logistik, distribusi, donasi, pengadaan, layanan kesehatan, WASH, produksi, organisasi, kepengurusan, Pusdiklat, Klinik, data user, serta <b>relawan terdaftar lewat QR, kode QR, dan peta sekolah</b>. Semua baris diambil, tidak terpotong.
             </p>
-            <button className="btn btn-primary" onClick={buatBackup} disabled={loading} style={{padding:'12px 28px', fontSize:14}}>
-              {loading ? 'Menyiapkan file...' : 'Buat & Unduh Backup Sekarang'}
+            <button className="btn btn-primary" onClick={buatBackup} disabled={loading || muatJson} style={{padding:'12px 28px', fontSize:14}}>
+              {loading ? 'Menyiapkan file...' : 'Buat & Unduh Backup Excel'}
+            </button>
+          </div>
+        </div>
+
+        <div className="panel" style={{marginTop:14}}>
+          <div className="panel-body" style={{padding:28, textAlign:'center'}}>
+            <h3 style={{margin:'0 0 8px'}}>2. Salinan mentah (JSON, untuk memulihkan data)</h3>
+            <p style={{color:'var(--ink-soft)', fontSize:13.5, maxWidth:520, margin:'0 auto 20px'}}>
+              Berisi isi asli setiap tabel apa adanya, dipakai kalau data perlu dikembalikan ke database baru. Tidak untuk dibuka sehari-hari.
+            </p>
+            <button className="btn btn-ghost" onClick={buatJson} disabled={loading || muatJson} style={{padding:'12px 28px', fontSize:14}}>
+              {muatJson ? 'Menyiapkan file...' : 'Unduh Salinan Mentah (JSON)'}
             </button>
             {lastBackup && (
               <div style={{marginTop:14, fontSize:12.5, color:'var(--stock)'}}>
@@ -160,8 +269,9 @@ export default function BackupPage() {
           </div>
         </div>
 
-        <div style={{fontSize:12, color:'var(--ink-soft)', background:'var(--cream)', padding:12, borderRadius:10}}>
-          <strong>Saran:</strong> jadwalkan 1 orang untuk klik tombol ini setiap minggu, lalu simpan filenya di Google Drive bersama PMI Sumbar. Ini jaga-jaga kalau ada masalah teknis di server.
+        <div style={{fontSize:12.5, color:'var(--ink-soft)', background:'var(--cream)', padding:14, borderRadius:10, marginTop:14, lineHeight:1.6}}>
+          <strong>Aturan sederhana:</strong> unduh kedua file setiap minggu, simpan di Google Drive bersama PMI Sumbar <b>dengan akses terbatas</b>, dan jangan dikirim lewat grup WhatsApp. File ini berisi data pribadi, termasuk data anak di bawah 18 tahun.
+          <br /><strong>Belum termasuk:</strong> foto dan berkas yang diunggah (hanya tautannya yang tersimpan di file ini).
         </div>
       </div>
     </div>
