@@ -125,3 +125,8 @@ Jalankan `supabase-migrasi-operator-prov.sql` di Supabase SQL Editor (setelah du
 
 Catatan: data berasal dari kontributor OpenStreetMap sehingga bisa belum lengkap atau belum mutakhir; sekolah yang belum ada tetap bisa ditandai manual. Pencarian memakai layanan publik Nominatim/Overpass dan butuh internet; bila sibuk, coba lagi beberapa menit kemudian.
 
+### Bila "Cari sekolah" gagal (server peta sibuk)
+Pesan galat menyebut alasan tiap server (mis. "rate_limited" = terlalu banyak permintaan dari jaringan Anda, atau "Query timed out"). Sistem mencoba empat server publik sekaligus; bila semuanya sibuk, coba lagi beberapa menit kemudian atau pakai **Pilih berkas**:
+- Siapkan berkas Excel/CSV dengan kolom `nama`, `alamat` (boleh kosong), `lat`, `lng` (tekan **Unduh contoh berkas** untuk formatnya). Koma desimal ("-0,9492") dan pemisah titik koma didukung.
+- Daftar sekolah dan koordinatnya bisa disusun dari data Dapodik/Kemendikdasmen atau dicari lewat Google Maps (klik kanan lokasi untuk menyalin koordinat).
+

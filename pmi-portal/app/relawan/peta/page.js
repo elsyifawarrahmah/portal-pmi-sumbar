@@ -11,7 +11,7 @@ import 'leaflet/dist/leaflet.css'
 import { createClient } from '@/lib/supabase-browser'
 import Sidebar from '@/components/Sidebar'
 import { labelJenis, STATUS_RELAWAN } from '@/lib/relawan'
-import { KATEGORI, KATEGORI_BAWAAN, cariRelasi, ambilSekolahOsm } from '@/lib/osm-sekolah'
+import { KATEGORI, KATEGORI_BAWAAN, cariRelasi, ambilSekolahOsm, daftarDariBaris } from '@/lib/osm-sekolah'
 
 const PUSAT = [-0.95, 100.35] // Sumatera Barat
 const WARNA = { kosong: '#9A8F8C', menunggu: '#E0A020', aman: '#2D6A4F', garis: '#7A0C20' }
@@ -229,12 +229,33 @@ export default function PetaSekolah() {
   async function cariSekolahOtomatis() {
     const org = orgs.find(o => o.id === impor.orgId)
     if (!org) { setImpor(i => ({ ...i, galat: 'Pilih PMI dulu.' })); return }
-    setImpor(i => ({ ...i, tahap: 'cari', galat: '' }))
+    setImpor(i => ({ ...i, tahap: 'cari', sumber: 'osm', galat: '' }))
     try {
       const rel = await cariRelasi(org.nama)
       const daftar = await ambilSekolahOsm(rel.id)
       setImpor(i => ({ ...i, tahap: 'siap', daftar, wilayah: rel.nama }))
     } catch (e) { setImpor(i => ({ ...i, tahap: 'awal', galat: e.message || 'Gagal mengambil data sekolah.' })) }
+  }
+  // Cadangan bila server peta sibuk: baca daftar sekolah dari berkas Excel/CSV (kolom nama, alamat, lat, lng)
+  async function imporDariBerkas(file) {
+    if (!file) return
+    setImpor(i => ({ ...i, tahap: 'cari', sumber: 'berkas', galat: '' }))
+    try {
+      const XLSX = await import('xlsx')
+      const csv = /\.(csv|txt|tsv)$/i.test(file.name)
+      // CSV dibaca sebagai teks mentah supaya koma desimal ("-0,9492") tidak diubah menjadi angka ribuan
+      const wb = csv ? XLSX.read((await file.text()).replace(/^\ufeff/, ''), { type: 'string', raw: true }) : XLSX.read(await file.arrayBuffer(), { type: 'array' })
+      const baris = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' })
+      const { daftar, dilewati } = daftarDariBaris(baris)
+      if (!daftar.length) throw new Error('Tidak ada baris yang sah. Pastikan ada kolom nama, lat, dan lng (alamat boleh kosong).')
+      setImpor(i => ({ ...i, tahap: 'siap', daftar, wilayah: `berkas ${file.name}${dilewati ? ` (${dilewati} baris dilewati)` : ''}` }))
+    } catch (e) { setImpor(i => ({ ...i, tahap: 'awal', galat: e.message || 'Gagal membaca berkas.' })) }
+  }
+  function unduhContohBerkas() {
+    const isi = '\ufeffnama,alamat,lat,lng\nSMAN 1 Padang,Jl. Contoh No. 1,-0.9492,100.3543\nSMKN 2 Padang,Jl. Contoh No. 2,-0.9100,100.4000\n'
+    const url = URL.createObjectURL(new Blob([isi], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'contoh-daftar-sekolah.csv'; document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 4000)
   }
   async function imporSekarang(baru) {
     if (!baru.length) return
@@ -367,10 +388,21 @@ export default function PetaSekolah() {
                     <button className="btn btn-ghost" onClick={() => setImpor(null)}>Batal</button>
                   </div>
                 )}
-                {impor.tahap === 'cari' && <div className="agt-sub">Mencari sekolah di PMI {imporOrg?.nama}… Ini bisa memakan waktu sampai 1 menit.</div>}
+                {impor.tahap === 'awal' && (
+                  <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed var(--line)' }}>
+                    <div className="agt-sub" style={{ marginBottom: 8 }}>Server peta sibuk atau sekolah belum lengkap? Impor dari berkas Excel/CSV berisi kolom <b>nama, alamat, lat, lng</b>.</div>
+                    <div className="agt-aksi">
+                      <label className="btn btn-ghost" style={{ cursor: 'pointer', textTransform: 'none', letterSpacing: 0, fontWeight: 600 }}>Pilih berkas
+                        <input type="file" accept=".csv,.xlsx,.xls,.txt" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; imporDariBerkas(f) }} />
+                      </label>
+                      <button className="btn btn-ghost" onClick={unduhContohBerkas}>Unduh contoh berkas</button>
+                    </div>
+                  </div>
+                )}
+                {impor.tahap === 'cari' && <div className="agt-sub">{impor.sumber === 'berkas' ? 'Membaca berkas…' : `Mencari sekolah di PMI ${imporOrg?.nama}… Ini bisa memakan waktu sampai 1 menit.`}</div>}
                 {(impor.tahap === 'siap' || impor.tahap === 'simpan') && (
                   <>
-                    <div className="agt-sub" style={{ marginBottom: 8 }}>Ditemukan <b>{impor.daftar.length}</b> sekolah di {impor.wilayah}; <b>{imporBaru.length}</b> belum ada di peta. Pilih jenis yang diimpor:</div>
+                    <div className="agt-sub" style={{ marginBottom: 8 }}>Ditemukan <b>{impor.daftar.length}</b> sekolah di {impor.wilayah}. <b>{imporBaru.length}</b> belum ada di peta. Pilih jenis yang diimpor:</div>
                     <div style={{ display: 'grid', gap: 6, marginBottom: 10 }}>
                       {KATEGORI.map(([k, nama]) => (
                         <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>

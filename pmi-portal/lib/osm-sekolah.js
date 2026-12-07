@@ -1,6 +1,12 @@
 // Mengambil daftar sekolah dan lokasinya dari OpenStreetMap (data terbuka, © kontributor OpenStreetMap, lisensi ODbL).
 // Dipanggil dari browser: Nominatim untuk menemukan batas wilayah, Overpass untuk daftar sekolah di dalam batas itu.
-export const ENDPOINT_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+// Beberapa server publik dicoba sekaligus; yang pertama menjawab dengan benar dipakai.
+export const ENDPOINT_OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+]
 
 // Urutan tampil dan nama kategori. "sd" tidak dicentang bawaan karena PMR/KSR umumnya SMP ke atas.
 export const KATEGORI = [
@@ -27,7 +33,7 @@ export function kategoriSekolah(nama, tags = {}) {
 }
 
 export const queryOverpass = relId =>
-  `[out:json][timeout:60];area(${3600000000 + Number(relId)})->.a;(nwr["amenity"="school"]["name"](area.a);nwr["amenity"~"^(college|university)$"]["name"](area.a););out center tags;`
+  `[out:json][timeout:50];area(${3600000000 + Number(relId)})->.a;(nwr["amenity"="school"]["name"](area.a);nwr["amenity"~"^(college|university)$"]["name"](area.a););out center tags;`
 
 function alamatDari(t = {}) {
   const jalan = t['addr:street'] ? (t['addr:housenumber'] ? `${t['addr:street']} No. ${t['addr:housenumber']}` : t['addr:street']) : ''
@@ -67,15 +73,53 @@ export async function cariRelasi(namaWilayah) {
   return { id: Number(r.osm_id), nama: r.display_name }
 }
 
-// Ambil semua sekolah di dalam batas wilayah; mencoba beberapa server Overpass bila satu sibuk
-export async function ambilSekolahOsm(relId) {
-  let terakhir = null
-  for (const ep of ENDPOINT_OVERPASS) {
-    try {
-      const j = await ambilJson(ep, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(queryOverpass(relId)) }, 75000)
-      if (!Array.isArray(j.elements)) throw new Error('Jawaban tidak dikenal')
-      return ubahElemen(j.elements)
-    } catch (e) { terakhir = e }
+// Ambil pesan galat yang bisa dibaca dari halaman XML/HTML milik server Overpass
+export function ringkasBalasan(teks) {
+  const t = String(teks || '')
+  const m = t.match(/<remark>([\s\S]*?)<\/remark>/i) || t.match(/Error<\/strong>:?\s*([\s\S]*?)<\/p>/i) || t.match(/<title>([\s\S]*?)<\/title>/i)
+  return (m ? m[1] : t).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
+}
+
+async function panggilOverpass(endpoint, query, kendali) {
+  const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query), signal: kendali.signal })
+  const teks = await r.text()
+  if (!r.ok) throw new Error('HTTP ' + r.status + (ringkasBalasan(teks) ? ' (' + ringkasBalasan(teks) + ')' : ''))
+  let j
+  try { j = JSON.parse(teks) } catch (e) { throw new Error('balasan bukan data: ' + (ringkasBalasan(teks) || 'kosong')) }
+  if (!Array.isArray(j.elements)) throw new Error('jawaban tidak dikenal')
+  // Server kadang tetap menjawab tetapi menandai kegagalan (waktu habis, memori) dan hasilnya tidak lengkap
+  if (j.remark && /error|timed out|memory/i.test(j.remark)) throw new Error(String(j.remark).slice(0, 140))
+  return j.elements
+}
+
+// Ambil semua sekolah di dalam batas wilayah. Semua server dicoba bersamaan; yang pertama berhasil dipakai.
+// Bila semua gagal, pesan galat menyebut alasan tiap server.
+export async function ambilSekolahOsm(relId, { batasMs = 60000 } = {}) {
+  const query = queryOverpass(relId), kendali = new AbortController(), alasan = []
+  const timer = setTimeout(() => kendali.abort(), batasMs)
+  try {
+    const elemen = await Promise.any(ENDPOINT_OVERPASS.map(ep => panggilOverpass(ep, query, kendali).catch(e => {
+      alasan.push(new URL(ep).hostname + ': ' + (e.name === 'AbortError' ? 'terlalu lama' : e.message))
+      throw e
+    })))
+    return ubahElemen(elemen)
+  } catch (e) {
+    throw new Error('Server data peta tidak dapat diambil (' + alasan.join(' | ') + '). Coba lagi beberapa menit lagi, atau pakai impor dari berkas Excel/CSV.')
+  } finally { clearTimeout(timer); kendali.abort() }
+}
+
+// Cadangan tanpa internet ke server peta: baris dari berkas Excel/CSV (kolom nama, alamat, lat, lng; nama kolom fleksibel)
+const KOLOM = { nama: /^(nama|nama[_ ]?sekolah|sekolah|name)$/i, alamat: /^(alamat|address)$/i, lat: /^(lat|latitude|lintang)$/i, lng: /^(lng|lon|long|longitude|bujur)$/i }
+export function daftarDariBaris(baris) {
+  const hasil = [], lihat = new Set(); let dilewati = 0
+  for (const b of baris || []) {
+    const ambil = re => { const k = Object.keys(b).find(x => re.test(String(x).replace(/^\ufeff/, '').trim().replace(/^["']+|["']+$/g, ''))); return k === undefined ? '' : b[k] }
+    const nama = String(ambil(KOLOM.nama)).trim().replace(/\s+/g, ' ').slice(0, 150)
+    const lat = Number(String(ambil(KOLOM.lat)).replace(',', '.')), lng = Number(String(ambil(KOLOM.lng)).replace(',', '.'))
+    const sah = nama.length >= 3 && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)
+    if (!sah || lihat.has(nama.toLowerCase())) { dilewati++; continue }
+    lihat.add(nama.toLowerCase())
+    hasil.push({ nama, alamat: String(ambil(KOLOM.alamat)).trim().slice(0, 300) || null, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, kategori: kategoriSekolah(nama) })
   }
-  throw new Error('Server data peta sedang sibuk atau tidak dapat dihubungi (' + (terakhir?.message || 'galat') + '). Coba lagi beberapa menit lagi.')
+  return { daftar: hasil, dilewati }
 }
