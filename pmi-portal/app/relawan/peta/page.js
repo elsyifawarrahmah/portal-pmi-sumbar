@@ -3,13 +3,15 @@
 // - Setiap sekolah adalah satu titik di peta (Leaflet + OpenStreetMap). Besar titik = jumlah pendaftar,
 //   warna = hijau (semua sudah diverifikasi), kuning (ada yang menunggu), abu (belum ada pendaftar).
 // - Klik titik atau nama sekolah untuk melihat pendaftar, lalu buka daftar lengkap atau buat kode QR sekolah itu.
-// - Admin dan operator PMI kab/kota menandai titik sekolah PMI-nya sendiri. Operator Provinsi hanya memantau.
+// - Admin dan operator PMI kab/kota menandai titik sekolah PMI-nya sendiri, atau mengimpor daftar sekolah otomatis dari
+//   OpenStreetMap. Operator Provinsi hanya memantau.
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import 'leaflet/dist/leaflet.css'
 import { createClient } from '@/lib/supabase-browser'
 import Sidebar from '@/components/Sidebar'
 import { labelJenis, STATUS_RELAWAN } from '@/lib/relawan'
+import { KATEGORI, KATEGORI_BAWAAN, cariRelasi, ambilSekolahOsm } from '@/lib/osm-sekolah'
 
 const PUSAT = [-0.95, 100.35] // Sumatera Barat
 const WARNA = { kosong: '#9A8F8C', menunggu: '#E0A020', aman: '#2D6A4F', garis: '#7A0C20' }
@@ -35,6 +37,7 @@ export default function PetaSekolah() {
   const [mencari, setMencari] = useState(false)
   const [pesan, setPesan] = useState('')
   const [siap, setSiap] = useState(false)
+  const [impor, setImpor] = useState(null) // null = tertutup; {tahap:'awal'|'cari'|'siap'|'simpan', orgId, daftar, pilih, galat, wilayah}
 
   const wadah = useRef(null)
   const peta = useRef(null)
@@ -218,6 +221,49 @@ export default function PetaSekolah() {
     setPilihId(''); await muatData(); info('Titik sekolah dihapus.')
   }
 
+  // ---------- impor sekolah dari OpenStreetMap ----------
+  function bukaImpor() {
+    setForm(null); setPilihId(''); setHasil([])
+    setImpor({ tahap: 'awal', orgId: operatorKota ? profil.organisasi_id : (fOrg && orgTambah.some(o => o.id === fOrg) ? fOrg : orgTambah[0]?.id || ''), daftar: [], pilih: { ...KATEGORI_BAWAAN }, galat: '' })
+  }
+  async function cariSekolahOtomatis() {
+    const org = orgs.find(o => o.id === impor.orgId)
+    if (!org) { setImpor(i => ({ ...i, galat: 'Pilih PMI dulu.' })); return }
+    setImpor(i => ({ ...i, tahap: 'cari', galat: '' }))
+    try {
+      const rel = await cariRelasi(org.nama)
+      const daftar = await ambilSekolahOsm(rel.id)
+      setImpor(i => ({ ...i, tahap: 'siap', daftar, wilayah: rel.nama }))
+    } catch (e) { setImpor(i => ({ ...i, tahap: 'awal', galat: e.message || 'Gagal mengambil data sekolah.' })) }
+  }
+  async function imporSekarang(baru) {
+    if (!baru.length) return
+    setImpor(i => ({ ...i, tahap: 'simpan', galat: '' }))
+    let masuk = 0
+    for (let i = 0; i < baru.length; i += 300) {
+      const potong = baru.slice(i, i + 300).map(x => ({ nama: x.nama, alamat: x.alamat, lat: x.lat, lng: x.lng }))
+      const { data, error } = await supabase.rpc('relawan_impor_sekolah', { p_org: impor.orgId, p_data: potong })
+      if (error) {
+        const hilang = error.code === '42883' || error.code === 'PGRST202'
+        setImpor(x => ({ ...x, tahap: 'siap', galat: hilang ? 'Fungsi impor belum aktif. Jalankan supabase-migrasi-impor-sekolah.sql di Supabase (SQL Editor) satu kali.' : /row-level security/.test(error.message || '') ? 'Anda tidak berwenang menambah sekolah untuk PMI ini.' : 'Gagal menyimpan: ' + error.message }))
+        if (masuk) { await muatData() }
+        return
+      }
+      masuk += Number(data || 0)
+    }
+    const h = await supabase.rpc('relawan_hubungkan_sekolah')
+    const n = h.error ? 0 : Number(h.data || 0)
+    kunciFit.current = ''
+    setImpor(null); await muatData()
+    info(`${masuk.toLocaleString('id-ID')} sekolah diimpor.${n ? ` ${n} pendaftar lama otomatis terhubung.` : ''}`)
+  }
+  // Hitung hasil impor: sekolah baru (belum ada di PMI itu) per kategori
+  const imporOrg = impor ? orgs.find(o => o.id === impor.orgId) : null
+  const sudahAda = new Set(sekolah.filter(x => x.organisasi_id === impor?.orgId).map(x => x.nama.trim().toLowerCase()))
+  const imporBaru = impor?.tahap === 'siap' || impor?.tahap === 'simpan' ? impor.daftar.filter(x => !sudahAda.has(x.nama.toLowerCase())) : []
+  const imporCacah = k => imporBaru.filter(x => x.kategori === k).length
+  const imporTerpilih = imporBaru.filter(x => impor.pilih[x.kategori])
+
   // ---------- tampilan ----------
   const ringkasChip = (label, nilai, bg, warna) => (
     <span className="agt-chip" style={{ background: bg, color: warna, fontSize: 13 }}>{nilai} {label}</span>
@@ -230,10 +276,10 @@ export default function PetaSekolah() {
         <div className="topbar">
           <div>
             <h1>Peta Sekolah</h1>
-            <p className="desc">Pantau pendaftaran relawan per sekolah. Klik titik atau nama sekolah untuk melihat pendaftarnya. {bolehTambah ? 'Tandai lokasi sekolah di PMI Anda agar muncul di peta.' : 'Titik sekolah ditandai oleh PMI kota/kabupaten masing-masing; Anda memantau semuanya.'}</p>
+            <p className="desc">Pantau pendaftaran relawan per sekolah. Klik titik atau nama sekolah untuk melihat pendaftarnya. {bolehTambah ? 'Impor sekolah otomatis atau tandai lokasinya satu per satu agar muncul di peta.' : 'Titik sekolah ditandai oleh PMI kota/kabupaten masing-masing; Anda memantau semuanya.'}</p>
           </div>
           {banyakOrg && sekolah.length > 0 && (
-            <select value={fOrg} onChange={e => { setFOrg(e.target.value); setPilihId('') }} aria-label="Saring menurut PMI" style={{ font: 'inherit', fontSize: 15, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', background: '#fff' }}>
+            <select value={fOrg} onChange={e => { setFOrg(e.target.value); setPilihId('') }} aria-label="Saring menurut PMI" style={{ font: 'inherit', fontSize: 15, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', background: '#fff', minWidth: 220, maxWidth: 340 }}>
               <option value="">Semua PMI</option>
               {[...new Map(sekolah.map(s => [s.organisasi_id, s.organisasi])).entries()].map(([id, nama]) => <option key={id} value={id}>PMI {nama}</option>)}
             </select>
@@ -293,11 +339,63 @@ export default function PetaSekolah() {
               </form>
             )}
 
-            {!form && bolehTambah && !galat && (
-              <button className="btn btn-primary" onClick={() => mulaiTandai()}>+ Tandai Sekolah di Peta</button>
+            {!form && !impor && bolehTambah && !galat && !muat && tampil.length === 0 && (
+              <div className="pt-kartu" style={{ borderColor: '#E0A020', background: '#FFFBF0' }}>
+                <h3>Belum ada sekolah di peta</h3>
+                <div className="agt-sub" style={{ marginBottom: 10 }}>Peta hanya menampilkan sekolah yang sudah ditandai. Cara tercepat: impor daftar sekolah beserta lokasinya otomatis dari OpenStreetMap, lalu cukup rapikan seperlunya.</div>
+                <button className="btn btn-primary" onClick={bukaImpor}>Impor sekolah otomatis</button>
+              </div>
             )}
 
-            {terpilih && !form && (
+            {impor && !form && (
+              <div className="pt-kartu" style={{ borderColor: '#3B82F6' }}>
+                <h3>Impor sekolah dari OpenStreetMap</h3>
+                <div className="agt-sub" style={{ marginBottom: 10 }}>Mengambil daftar sekolah dan lokasinya di wilayah PMI yang dipilih dari data peta terbuka. Hasilnya bisa dipindahkan atau dihapus satu per satu. Data &copy; kontributor OpenStreetMap.</div>
+                {admin && impor.tahap === 'awal' && (
+                  <label style={{ display: 'block', marginBottom: 10, fontSize: 13, fontWeight: 600 }}>PMI
+                    <select value={impor.orgId} onChange={e => setImpor({ ...impor, orgId: e.target.value })} style={{ display: 'block', width: '100%', font: 'inherit', fontSize: 15, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', marginTop: 4 }}>
+                      {orgTambah.map(o => <option key={o.id} value={o.id}>PMI {o.nama}</option>)}
+                    </select>
+                  </label>
+                )}
+                {!admin && imporOrg && impor.tahap === 'awal' && <div style={{ fontSize: 14, marginBottom: 10 }}>Wilayah: <b>PMI {imporOrg.nama}</b></div>}
+                {impor.galat && <div role="alert" style={{ background: '#FAE8E6', color: '#B3261E', padding: '8px 12px', borderRadius: 9, fontSize: 13, marginBottom: 10 }}>{impor.galat}</div>}
+
+                {impor.tahap === 'awal' && (
+                  <div className="agt-aksi">
+                    <button className="btn btn-primary" onClick={cariSekolahOtomatis}>Cari sekolah</button>
+                    <button className="btn btn-ghost" onClick={() => setImpor(null)}>Batal</button>
+                  </div>
+                )}
+                {impor.tahap === 'cari' && <div className="agt-sub">Mencari sekolah di PMI {imporOrg?.nama}… Ini bisa memakan waktu sampai 1 menit.</div>}
+                {(impor.tahap === 'siap' || impor.tahap === 'simpan') && (
+                  <>
+                    <div className="agt-sub" style={{ marginBottom: 8 }}>Ditemukan <b>{impor.daftar.length}</b> sekolah di {impor.wilayah}; <b>{imporBaru.length}</b> belum ada di peta. Pilih jenis yang diimpor:</div>
+                    <div style={{ display: 'grid', gap: 6, marginBottom: 10 }}>
+                      {KATEGORI.map(([k, nama]) => (
+                        <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                          <input type="checkbox" style={{ width: 'auto' }} checked={!!impor.pilih[k]} disabled={impor.tahap === 'simpan' || imporCacah(k) === 0} onChange={e => setImpor({ ...impor, pilih: { ...impor.pilih, [k]: e.target.checked } })} />
+                          <span>{nama} <b>({imporCacah(k)})</b></span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="agt-aksi">
+                      <button className="btn btn-primary" disabled={impor.tahap === 'simpan' || imporTerpilih.length === 0} onClick={() => imporSekarang(imporTerpilih)}>{impor.tahap === 'simpan' ? 'Menyimpan…' : `Impor ${imporTerpilih.length} sekolah`}</button>
+                      <button className="btn btn-ghost" disabled={impor.tahap === 'simpan'} onClick={() => setImpor(null)}>Batal</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {!form && !impor && bolehTambah && !galat && (
+              <div className="agt-aksi">
+                <button className="btn btn-primary" onClick={() => mulaiTandai()}>+ Tandai Sekolah di Peta</button>
+                {tampil.length > 0 && <button className="btn btn-ghost" onClick={bukaImpor}>Impor sekolah otomatis</button>}
+              </div>
+            )}
+
+            {terpilih && !form && !impor && (
               <div className="pt-kartu">
                 <div className="agt-nama">{terpilih.nama}</div>
                 <div className="agt-sub">PMI {terpilih.organisasi}{terpilih.alamat ? ' · ' + terpilih.alamat : ''}</div>
@@ -333,7 +431,7 @@ export default function PetaSekolah() {
               </div>
             )}
 
-            {!form && bolehTambah && belum.length > 0 && (
+            {!form && !impor && bolehTambah && belum.length > 0 && (
               <div className="pt-kartu">
                 <h3>Belum ada di peta</h3>
                 <div className="agt-sub" style={{ marginBottom: 8 }}>Nama sekolah yang diisi pendaftar tapi belum ditandai lokasinya.</div>
@@ -348,7 +446,7 @@ export default function PetaSekolah() {
               </div>
             )}
 
-            {!form && (
+            {!form && !impor && (
               <div className="pt-kartu">
                 <h3>Daftar sekolah ({tampil.length})</h3>
                 {muat ? <div className="agt-sub">Memuat…</div> : tampil.length === 0 ? (

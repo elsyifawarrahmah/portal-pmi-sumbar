@@ -113,3 +113,15 @@ Jalankan `supabase-migrasi-operator-prov.sql` di Supabase SQL Editor (setelah du
   update public.profiles set role = 'admin', organisasi_id = null
   where id = (select id from auth.users where email = 'EMAIL@contoh.com');
   ```
+
+---
+
+## BAGIAN 8 — Impor sekolah otomatis (Peta Sekolah)
+
+1. **Supabase → SQL Editor** → tempel isi `supabase-migrasi-impor-sekolah.sql` → **Run** (aman diulang; setelah `supabase-migrasi-relawan-peta.sql`).
+2. Buka **Relawan → Peta Sekolah**. Bila peta masih kosong, tekan **Impor sekolah otomatis** (admin memilih PMI; operator kota otomatis PMI-nya), lalu **Cari sekolah**.
+3. Aplikasi mengambil daftar sekolah beserta koordinatnya di wilayah itu dari OpenStreetMap, mengelompokkannya (SMP/MTs, SMA/SMK/MA, perguruan tinggi, SD/MI, lainnya), lalu pilih jenis yang diimpor (SD/MI tidak dicentang bawaan) dan tekan **Impor N sekolah**.
+4. Pendaftar lama dengan nama sekolah yang sama persis otomatis terhubung. Titik yang kurang tepat bisa dipindahkan atau dihapus satu per satu.
+
+Catatan: data berasal dari kontributor OpenStreetMap sehingga bisa belum lengkap atau belum mutakhir; sekolah yang belum ada tetap bisa ditandai manual. Pencarian memakai layanan publik Nominatim/Overpass dan butuh internet; bila sibuk, coba lagi beberapa menit kemudian.
+
