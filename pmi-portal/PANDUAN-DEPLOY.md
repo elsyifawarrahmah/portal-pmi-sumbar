@@ -130,3 +130,12 @@ Pesan galat menyebut alasan tiap server (mis. "rate_limited" = terlalu banyak pe
 - Siapkan berkas Excel/CSV dengan kolom `nama`, `alamat` (boleh kosong), `lat`, `lng` (tekan **Unduh contoh berkas** untuk formatnya). Koma desimal ("-0,9492") dan pemisah titik koma didukung.
 - Daftar sekolah dan koordinatnya bisa disusun dari data Dapodik/Kemendikdasmen atau dicari lewat Google Maps (klik kanan lokasi untuk menyalin koordinat).
 
+---
+
+## BAGIAN 9 — Daftar sekolah di formulir pendaftaran (satu QR untuk semua sekolah)
+
+1. **Supabase → SQL Editor** → tempel isi `supabase-migrasi-pilih-sekolah.sql` → **Run** (aman diulang; jalankan setelah migrasi peta dan impor sekolah). Urutan boleh sebelum atau sesudah deploy: bila SQL belum dijalankan, formulir tetap memakai kolom ketik biasa.
+2. Di **Relawan → Pendaftaran QR**, buat kode QR **tanpa memilih sekolah dan tanpa mengisi nama sekolah** (kode umum). Satu poster ini bisa dipakai di semua sekolah PMI itu.
+3. Siswa scan QR, lalu di formulir mengetik nama sekolahnya dan memilih dari daftar (mis. ketik "smkn 2"). Datanya otomatis terhubung ke titik sekolah itu dan muncul di **Peta Sekolah**. Bila sekolahnya tidak ada di daftar, ada tombol **Sekolah saya tidak ada di daftar** untuk mengetik sendiri.
+4. Untuk kode khusus satu sekolah, pilih sekolahnya saat membuat kode; sekolah itu terkunci di formulir.
+

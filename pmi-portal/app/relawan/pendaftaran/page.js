@@ -175,6 +175,7 @@ export default function PendaftaranQR() {
                 <input value={asal} onChange={e => setAsal(e.target.value)} maxLength={150} disabled={!!sekolahId} placeholder="Contoh: SMAN 1 Padang" />
               </label>
               {sekolahId && <p className="poster-bantu" style={{ margin: 0 }}>Pendaftar lewat kode ini otomatis tercatat di sekolah tersebut dan muncul di Peta Sekolah.</p>}
+              {!sekolahId && !asal.trim() && sekolahOrg.length > 0 && <p className="poster-bantu" style={{ margin: 0 }}><b>Kode umum:</b> siswa memilih sendiri sekolahnya dari daftar sekolah PMI ini di formulir, jadi satu poster bisa dipakai untuk semua sekolah. Pilih sekolah di atas bila ingin kode khusus satu sekolah.</p>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <label>Berlaku sampai <em>(opsional)</em>
                   <input type="date" value={berlaku} min={new Date().toISOString().slice(0, 10)} onChange={e => setBerlaku(e.target.value)} />

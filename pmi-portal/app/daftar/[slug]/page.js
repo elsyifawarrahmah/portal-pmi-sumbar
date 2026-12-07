@@ -1,6 +1,8 @@
 'use client'
 // Halaman pendaftaran relawan (PMR, KSR, TSR, DDS) yang dibuka lewat kode QR. Tanpa login.
 // Tautan wajib membawa kode QR (?k=...). Kode itu bisa dimatikan pengurus, punya masa berlaku, dan bisa dibatasi kuotanya.
+// Bila kode QR bersifat umum, pendaftar memilih sekolahnya dari daftar sekolah PMI itu (bisa dicari), sehingga datanya
+// langsung terhubung ke titik sekolah di Peta Sekolah. Sekolah yang tidak ada di daftar tetap bisa diketik sendiri.
 // Pendaftar di bawah 18 tahun (dan semua pendaftar PMR) wajib mengisi tanggal lahir, data orang tua/wali, dan persetujuan wali.
 import { Suspense, useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
@@ -8,6 +10,8 @@ import { createClient } from '@/lib/supabase-browser'
 import { JENIS_RELAWAN, labelJenis } from '@/lib/relawan'
 
 const KOSONG = { nama: '', jk: '', tgl: '', asal: '', kelas: '', alamat: '', hp: '', email: '', gol: '', dNama: '', dHp: '', setuju: false, waliSetuju: false, website: '' }
+// Pencarian sekolah: setiap kata yang diketik harus ada pada nama sekolah (abaikan huruf besar/kecil dan tanda baca)
+const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const digit = t => String(t || '').replace(/[^0-9]/g, '')
 const umurDari = t => { if (!t) return null; const l = new Date(t), n = new Date(); if (isNaN(l)) return null; let a = n.getFullYear() - l.getFullYear(); if (n < new Date(n.getFullYear(), l.getMonth(), l.getDate())) a--; return a }
 
@@ -22,6 +26,9 @@ function Formulir() {
   const [kirim, setKirim] = useState(false)
   const [galat, setGalat] = useState('')
   const [selesai, setSelesai] = useState(false)
+  const [sekolahId, setSekolahId] = useState('')   // sekolah dipilih dari daftar
+  const [cariSek, setCariSek] = useState('')
+  const [lainnya, setLainnya] = useState(false)    // sekolah tidak ada di daftar, ketik sendiri
 
   useEffect(() => {
     supabase.rpc('info_pendaftaran', { p_slug: slug, p_kode: kode }).then(({ data, error }) => {
@@ -41,6 +48,11 @@ function Formulir() {
   const anak = umur !== null ? umur < 18 : pmr
   const jenisTerkunci = !!info?.jenis
   const asalTerkunci = !!info?.asal
+  const daftarSek = Array.isArray(info?.daftar_sekolah) ? info.daftar_sekolah : []
+  const pakaiDaftar = !asalTerkunci && daftarSek.length > 0
+  const katakunci = norm(cariSek).split(' ').filter(Boolean)
+  const cocok = katakunci.length && norm(cariSek).length >= 2 ? daftarSek.filter(x => { const n = norm(x.nama); return katakunci.every(k => n.includes(k)) }).slice(0, 8) : []
+  const sekolahDipilih = daftarSek.find(x => x.id === sekolahId)
   const org = info && info.nama ? { nama: info.nama } : null
 
   async function submit(e) {
@@ -56,12 +68,15 @@ function Formulir() {
       if (digit(f.dHp) === digit(f.hp)) { setGalat('Nomor HP orang tua / wali harus berbeda dari nomor HP pendaftar.'); return }
       if (!f.waliSetuju) { setGalat('Centang pernyataan bahwa orang tua / wali sudah mengetahui dan menyetujui.'); return }
     }
+    if (pakaiDaftar && !sekolahId && !(lainnya && f.asal.trim().length >= 3)) { setGalat('Pilih sekolah Anda dari daftar, atau pilih "Sekolah saya tidak ada di daftar" lalu ketik namanya.'); return }
     if (!f.setuju) { setGalat('Centang kotak persetujuan di bagian bawah terlebih dahulu.'); return }
     setKirim(true)
     const { data, error } = await supabase.rpc('daftar_relawan', {
       p_slug: slug, p_kode: kode, p_jenis: jenis, p_nama: f.nama, p_jk: f.jk || null, p_tgl: f.tgl || null, p_asal: f.asal, p_kelas: f.kelas,
       p_alamat: f.alamat, p_hp: f.hp, p_email: f.email, p_gol: f.gol || null, p_darurat_nama: f.dNama, p_darurat_hp: f.dHp,
       p_setuju: f.setuju, p_wali_setuju: anak ? f.waliSetuju : false, p_website: f.website,
+      // hanya dikirim bila sekolah dipilih dari daftar (fungsi lama tanpa parameter ini tetap bisa dipakai)
+      ...(pakaiDaftar && sekolahId && !lainnya ? { p_sekolah_id: sekolahId } : {}),
     })
     setKirim(false)
     if (error) { setGalat('Tidak dapat terhubung. Periksa sinyal internet lalu coba lagi.'); return }
@@ -123,8 +138,35 @@ function Formulir() {
         <label className="dft-grup"><span className="dft-label">Tanggal lahir {pmr && <span className="dft-wajib">*</span>}</span>
           <input type="date" value={f.tgl} onChange={e => set('tgl', e.target.value)} max={new Date().toISOString().slice(0, 10)} required={pmr} /></label>
 
-        <label className="dft-grup"><span className="dft-label">{pmr ? 'Asal sekolah' : 'Asal sekolah / kampus / instansi'}</span>
+        {pakaiDaftar ? (
+          <div className="dft-grup">
+            <span className="dft-label">{pmr ? 'Asal sekolah' : 'Asal sekolah / kampus'} <span className="dft-wajib">*</span></span>
+            {sekolahDipilih && !lainnya ? (
+              <div className="dft-pilih">
+                <button type="button" className="dft-chip on" aria-pressed="true" onClick={() => { setSekolahId(''); set('asal', '') }}><b>{sekolahDipilih.nama}</b><span>Ketuk untuk mengganti</span></button>
+              </div>
+            ) : lainnya ? (
+              <>
+                <input value={f.asal} onChange={e => set('asal', e.target.value)} maxLength={150} placeholder="Ketik nama sekolah / kampus / instansi" />
+                <button type="button" className="dft-btn dft-btn-abu" style={{ marginTop: 8 }} onClick={() => { setLainnya(false); set('asal', '') }}>← Pilih dari daftar sekolah</button>
+              </>
+            ) : (
+              <>
+                <input value={cariSek} onChange={e => setCariSek(e.target.value)} autoComplete="off" placeholder="Ketik nama sekolah, mis. SMKN 1" aria-label="Cari nama sekolah" />
+                {cocok.length > 0 && (
+                  <div className="dft-pilih" role="listbox" style={{ flexDirection: 'column', marginTop: 8 }}>
+                    {cocok.map(x => <button type="button" role="option" key={x.id} className="dft-chip" onClick={() => { setSekolahId(x.id); set('asal', x.nama); setCariSek('') }}><b>{x.nama}</b></button>)}
+                  </div>
+                )}
+                {katakunci.length > 0 && norm(cariSek).length >= 2 && cocok.length === 0 && <p className="dft-sub" style={{ margin: '8px 0 0' }}>Sekolah tidak ditemukan. Coba kata lain, atau pilih "Sekolah saya tidak ada di daftar".</p>}
+                <button type="button" className="dft-btn dft-btn-abu" style={{ marginTop: 8 }} onClick={() => { setLainnya(true); setSekolahId(''); setCariSek('') }}>Sekolah saya tidak ada di daftar</button>
+              </>
+            )}
+          </div>
+        ) : (
+          <label className="dft-grup"><span className="dft-label">{pmr ? 'Asal sekolah' : 'Asal sekolah / kampus / instansi'}</span>
           <input value={f.asal} onChange={e => set('asal', e.target.value)} maxLength={150} readOnly={asalTerkunci} placeholder={pmr ? 'Contoh: SMPN 1 Padang' : 'Contoh: Universitas Andalas'} /></label>
+        )}
 
         {(pmr || jenis === 'ksr') && <label className="dft-grup"><span className="dft-label">Kelas / semester</span>
           <input value={f.kelas} onChange={e => set('kelas', e.target.value)} maxLength={40} placeholder="Contoh: 8B" /></label>}
