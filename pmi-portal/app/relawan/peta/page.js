@@ -16,7 +16,26 @@ import { KATEGORI, KATEGORI_BAWAAN, cariRelasi, ambilSekolahOsm, daftarDariBaris
 const PUSAT = [-0.95, 100.35] // Sumatera Barat
 const WARNA = { kosong: '#9A8F8C', menunggu: '#E0A020', aman: '#2D6A4F', garis: '#7A0C20' }
 const warnaTitik = s => (Number(s.total) === 0 ? WARNA.kosong : Number(s.menunggu) > 0 ? WARNA.menunggu : WARNA.aman)
-const radiusTitik = s => 7 + Math.min(15, Math.sqrt(Number(s.total)) * 2.2)
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+// Pin sekolah (SVG, tanpa berkas gambar): warna = status, angka = jumlah pendaftar
+const pinIkon = (L, warna, angka, aktif) => L.divIcon({
+  className: 'pt-pin', iconSize: [30, 40], iconAnchor: [15, 39], popupAnchor: [0, -34],
+  html: `<svg width="30" height="40" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 2 24 2 14a13 13 0 0 1 26 0c0 10-13 25-13 25z" fill="${warna}" stroke="${aktif ? '#1B1715' : '#7A0C20'}" stroke-width="${aktif ? 3 : 2}"/><circle cx="15" cy="14" r="8.5" fill="#fff"/><text x="15" y="18" text-anchor="middle" font-size="${angka > 99 ? 9 : 11}" font-weight="700" fill="#4A403C" font-family="Inter,Arial,sans-serif">${angka > 0 ? angka : ''}</text></svg>`,
+})
+// Beberapa sekolah berdekatan digabung menjadi satu lingkaran berisi jumlah sekolahnya
+const klasterIkon = (L, n, warna) => L.divIcon({
+  className: 'pt-klaster', iconSize: [40, 40], iconAnchor: [20, 20],
+  html: `<div style="width:40px;height:40px;border-radius:50%;background:${warna};border:3px solid #fff;box-shadow:0 0 0 2px #7A0C20,0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff;font:700 14px Inter,Arial,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.5)">${n}</div>`,
+})
+const popupSekolah = s => `<div style="min-width:210px">
+  <div style="font-weight:700;font-size:15px;margin-bottom:2px">${esc(s.nama)}</div>
+  <div style="color:#6B5B5D;font-size:12.5px;margin-bottom:6px">PMI ${esc(s.organisasi)}${s.alamat ? ' · ' + esc(s.alamat) : ''}</div>
+  <div style="font-size:13px;margin-bottom:8px"><b>${Number(s.total)}</b> pendaftar${Number(s.menunggu) ? ` · <span style="color:#B7791F"><b>${Number(s.menunggu)}</b> menunggu</span>` : ''}${Number(s.aktif) ? ` · <span style="color:#2D6A4F"><b>${Number(s.aktif)}</b> aktif</span>` : ''}</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:13px;font-weight:600">
+    <a href="/relawan/anggota?sekolah=${encodeURIComponent(s.id)}">Daftar &amp; verifikasi</a>
+    <a href="/relawan/pendaftaran?sekolah=${encodeURIComponent(s.id)}">Kode QR</a>
+    <a href="https://www.google.com/maps/search/?api=1&query=${Number(s.lat)},${Number(s.lng)}" target="_blank" rel="noopener">Google Maps</a>
+  </div></div>`
 const bulat = n => Math.round(n * 1e6) / 1e6
 
 export default function PetaSekolah() {
@@ -47,6 +66,12 @@ export default function PetaSekolah() {
   const pin = useRef(null)
   const formRef = useRef(null); formRef.current = form
   const kunciFit = useRef('')
+  const gambarRef = useRef(null)      // fungsi penggambar pin, dipanggil juga saat zoom berubah
+  const tampilRef = useRef([])
+  const pilihRef = useRef('')
+  const bukaPopup = useRef('')        // id sekolah yang popup-nya harus dibuka setelah pin tergambar
+  const terpilihLama = useRef('')
+  const kunciGambar = useRef('')
   const timerPesan = useRef(null)
 
   const info = t => { setPesan(t); clearTimeout(timerPesan.current); timerPesan.current = setTimeout(() => setPesan(''), 5000) }
@@ -61,6 +86,7 @@ export default function PetaSekolah() {
   const banyakOrg = new Set(sekolah.map(s => s.organisasi_id)).size > 1 || admin || orgSaya?.jenis === 'provinsi'
 
   const tampil = sekolah.filter(s => !fOrg || s.organisasi_id === fOrg)
+  tampilRef.current = tampil; pilihRef.current = pilihId
   const terpilih = sekolah.find(s => s.id === pilihId) || null
   const jml = k => tampil.reduce((n, s) => n + Number(s[k] || 0), 0)
 
@@ -105,11 +131,18 @@ export default function PetaSekolah() {
       if (batal || !wadah.current || peta.current) return
       LRef.current = L
       const m = L.map(wadah.current, { center: PUSAT, zoom: 9, minZoom: 6, maxZoom: 19, scrollWheelZoom: true })
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      const dasar = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
       }).addTo(m)
+      const satelit = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19, maxNativeZoom: 19,
+        attribution: 'Citra &copy; Esri, Maxar, Earthstar Geographics, dan komunitas pengguna GIS',
+      })
+      L.control.layers({ Peta: dasar, Satelit: satelit }, null, { position: 'topright', collapsed: false }).addTo(m)
       grup.current = L.layerGroup().addTo(m)
+      m.on('zoomend', () => gambarRef.current && gambarRef.current(false))
+      m.on('moveend', () => { if (gambarRef.current && m.getZoom() >= 16) gambarRef.current(true) })
       m.on('click', e => { if (formRef.current) setForm(f => ({ ...f, lat: bulat(e.latlng.lat), lng: bulat(e.latlng.lng) })) })
       peta.current = m
       setTimeout(() => m.invalidateSize(), 150)
@@ -118,30 +151,77 @@ export default function PetaSekolah() {
     return () => { batal = true; if (peta.current) { peta.current.remove(); peta.current = null }; setSiap(false) }
   }, [])
 
-  // Gambar titik-titik sekolah
+  // Gambar pin sekolah. Sekolah yang berdekatan digabung menjadi lingkaran angka pada zoom jauh; pada zoom dekat
+  // semuanya tampil sebagai pin dengan nama sekolahnya.
   useEffect(() => {
     const L = LRef.current, m = peta.current
     if (!siap || !L || !m) return
-    grup.current.clearLayers(); penanda.current = {}
-    const modeForm = !!form
-    tampil.forEach(s => {
-      const aktif = s.id === pilihId
-      const c = L.circleMarker([s.lat, s.lng], {
-        radius: radiusTitik(s), color: aktif ? '#1B1715' : WARNA.garis, weight: aktif ? 4 : 2,
-        fillColor: warnaTitik(s), fillOpacity: 0.85, interactive: !modeForm, bubblingMouseEvents: false,
+    const gambar = (paksa = true) => {
+      const modeForm = !!formRef.current, z = m.getZoom(), daftar = tampilRef.current, terpilihId = pilihRef.current
+      // Gambar ulang hanya bila tingkat penggabungan berubah (zoom di bawah 16) atau datanya berubah
+      const kunciBaru = `${z >= 16 ? 'dekat' : z}|${modeForm}|${terpilihId}|${daftar.length}`
+      if (!paksa && kunciBaru === kunciGambar.current) return
+      kunciGambar.current = kunciBaru
+      // Popup yang sedang terbuka dipertahankan walau pin digambar ulang
+      const terbuka = Object.keys(penanda.current).find(id => penanda.current[id].isPopupOpen && penanda.current[id].isPopupOpen())
+      grup.current.clearLayers(); penanda.current = {}
+      const sel = new Map()
+      // Zoom dekat: gambar hanya sekolah yang berada di layar (plus sedikit di sekitarnya) supaya tetap ringan
+      const batas = z >= 16 ? m.getBounds().pad(0.4) : null
+      daftar.filter(x => !batas || x.id === terpilihId || batas.contains([x.lat, x.lng])).forEach(x => {
+        let kunci
+        if (z >= 16 || x.id === terpilihId) kunci = 'id:' + x.id
+        else { const pt = m.project([x.lat, x.lng], z); kunci = Math.floor(pt.x / 56) + ':' + Math.floor(pt.y / 56) }
+        if (!sel.has(kunci)) sel.set(kunci, [])
+        sel.get(kunci).push(x)
       })
-      c.bindTooltip(`${s.nama} · ${s.total} pendaftar`, { direction: 'top' })
-      c.on('click', () => setPilihId(s.id))
-      c.addTo(grup.current)
-      penanda.current[s.id] = c
-    })
+      for (const items of sel.values()) {
+        if (items.length === 1) {
+          const x = items[0], aktif = x.id === terpilihId
+          const mk = L.marker([x.lat, x.lng], { icon: pinIkon(L, warnaTitik(x), Number(x.total), aktif), interactive: !modeForm, keyboard: !modeForm, title: x.nama, zIndexOffset: aktif ? 1000 : 0 })
+          mk.bindTooltip(z >= 16 ? esc(x.nama) : `${esc(x.nama)} · ${Number(x.total)} pendaftar`, { permanent: z >= 16, direction: z >= 16 ? 'right' : 'top', offset: z >= 16 ? [12, -22] : [0, -34], className: 'pt-label' })
+          mk.bindPopup(popupSekolah(x), { maxWidth: 280 })
+          mk.on('click', () => { bukaPopup.current = x.id; setPilihId(x.id) })
+          mk.addTo(grup.current); penanda.current[x.id] = mk
+        } else {
+          const tot = items.reduce((n, x) => n + Number(x.total), 0), mnt = items.some(x => Number(x.menunggu) > 0)
+          const warna = tot === 0 ? WARNA.kosong : mnt ? WARNA.menunggu : WARNA.aman
+          const pusat = [items.reduce((n, x) => n + x.lat, 0) / items.length, items.reduce((n, x) => n + x.lng, 0) / items.length]
+          const kl = L.marker(pusat, { icon: klasterIkon(L, items.length, warna), interactive: !modeForm, keyboard: false })
+          kl.bindTooltip(`${items.length} sekolah · ${tot} pendaftar. Ketuk untuk memperbesar`, { direction: 'top', offset: [0, -16], className: 'pt-label' })
+          kl.on('click', () => m.fitBounds(L.latLngBounds(items.map(x => [x.lat, x.lng])), { padding: [60, 60], maxZoom: 17 }))
+          kl.addTo(grup.current)
+        }
+      }
+      if (terbuka && penanda.current[terbuka]) penanda.current[terbuka].openPopup()
+      // Popup sekolah yang dipilih dari daftar dibuka setelah petanya mendekat dan pinnya tergambar
+      if (bukaPopup.current && penanda.current[bukaPopup.current] && pilihRef.current === bukaPopup.current) { penanda.current[bukaPopup.current].openPopup(); bukaPopup.current = '' }
+    }
+    gambarRef.current = gambar
+    gambar(true)
     // Sesuaikan zoom ke titik yang tampil (sekali per perubahan filter, bukan setiap data berubah)
     const kunci = fOrg + ':' + (tampil.length > 0 ? 'ada' : 'kosong')
     if (tampil.length > 0 && kunciFit.current !== kunci) {
       kunciFit.current = kunci
-      m.fitBounds(L.latLngBounds(tampil.map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 })
+      m.fitBounds(L.latLngBounds(tampil.map(x => [x.lat, x.lng])), { padding: [40, 40], maxZoom: 15 })
     }
-  }, [siap, sekolah, fOrg, pilihId, !!form])
+  }, [siap, sekolah, fOrg, !!form])
+
+  // Sekolah terpilih: pinnya disorot dan popup-nya dibuka (tanpa menggambar ulang semua pin)
+  useEffect(() => {
+    const L = LRef.current
+    if (!siap || !L) return
+    const ganti = (id, aktif) => {
+      const mk = penanda.current[id], x = tampilRef.current.find(y => y.id === id)
+      if (mk && x) { mk.setIcon(pinIkon(L, warnaTitik(x), Number(x.total), aktif)); mk.setZIndexOffset(aktif ? 1000 : 0) }
+    }
+    if (terpilihLama.current && terpilihLama.current !== pilihId) ganti(terpilihLama.current, false)
+    if (pilihId) {
+      ganti(pilihId, true)
+      if (bukaPopup.current === pilihId && penanda.current[pilihId]) { penanda.current[pilihId].openPopup(); bukaPopup.current = '' }
+    }
+    terpilihLama.current = pilihId
+  }, [pilihId, siap])
 
   // Titik penanda baru / yang dipindahkan
   useEffect(() => {
@@ -155,7 +235,7 @@ export default function PetaSekolah() {
   }, [siap, form?.lat, form?.lng, !!form])
 
   function fokusKe(lat, lng, zoom = 16) { peta.current?.setView([lat, lng], Math.max(peta.current.getZoom(), zoom)) }
-  function pilihDariDaftar(s) { setPilihId(s.id); fokusKe(s.lat, s.lng, 14) }
+  function pilihDariDaftar(s) { bukaPopup.current = s.id; setPilihId(s.id); fokusKe(s.lat, s.lng, 16) }
 
   // ---------- pencarian lokasi (OpenStreetMap Nominatim) ----------
   async function cariLokasi(e) {
@@ -336,7 +416,8 @@ export default function PetaSekolah() {
               <span><i className="pt-titik" style={{ background: WARNA.aman }} />Semua terverifikasi</span>
               <span><i className="pt-titik" style={{ background: WARNA.menunggu }} />Ada yang menunggu</span>
               <span><i className="pt-titik" style={{ background: WARNA.kosong }} />Belum ada pendaftar</span>
-              <span>Besar titik = jumlah pendaftar</span>
+              <span>Angka di pin = jumlah pendaftar</span>
+              <span>Lingkaran angka = beberapa sekolah berdekatan (ketuk untuk memperbesar)</span>
             </div>
           </div>
 
@@ -466,12 +547,12 @@ export default function PetaSekolah() {
             {!form && !impor && bolehTambah && belum.length > 0 && (
               <div className="pt-kartu">
                 <h3>Belum ada di peta</h3>
-                <div className="agt-sub" style={{ marginBottom: 8 }}>Nama sekolah yang diisi pendaftar tapi belum ditandai lokasinya.</div>
+                <div className="agt-sub" style={{ marginBottom: 8 }}>Nama sekolah yang diketik pendaftar tetapi belum punya titik di peta (mis. singkatan seperti "PNP"). Tekan <b>Tandai lokasi</b>, lalu cari atau klik letaknya di peta. Sekolah hasil impor tidak perlu ditandai lagi.</div>
                 <div className="pt-daftar" style={{ maxHeight: 190 }}>
                   {belum.filter(b => admin || b.organisasi_id === profil?.organisasi_id).map((b, i) => (
                     <div key={i} className="pt-baris">
                       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{b.asal}</b><br /><small>{b.jumlah} pendaftar{admin ? ' · PMI ' + b.organisasi : ''}</small></span>
-                      <button className="btn btn-ghost" onClick={() => mulaiTandai({ nama: b.asal, organisasi_id: b.organisasi_id })}>Tandai</button>
+                      <button className="btn btn-ghost" onClick={() => mulaiTandai({ nama: b.asal, organisasi_id: b.organisasi_id })}>Tandai lokasi</button>
                     </div>
                   ))}
                 </div>

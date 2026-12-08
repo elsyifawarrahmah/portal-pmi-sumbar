@@ -629,3 +629,12 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);}
 .pt-item:hover{background:#FFFBF7;}
 .pt-item.on{border-color:var(--pmi-red);background:#FDECEE;}
 @media(max-width:900px){.pt-grid{grid-template-columns:1fr;}.pt-map{height:430px;}}
+.pt-pin,.pt-klaster{background:none;border:none;}
+.pt-pin svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));}
+.leaflet-tooltip.pt-label{font:600 12.5px Inter,Arial,sans-serif;color:#2A2220;border:1px solid #D9CFCB;border-radius:7px;padding:3px 8px;box-shadow:0 2px 6px rgba(0,0,0,.18);}
+.leaflet-popup-content{margin:12px 14px;}
+.leaflet-container .leaflet-popup-content a{color:#C8102E;text-decoration:underline;}
+.leaflet-control-layers{border-radius:10px;}
+.leaflet-control-layers label{display:flex;align-items:center;gap:7px;margin:3px 0;text-transform:none;letter-spacing:0;font:600 13px Inter,Arial,sans-serif;color:#2A2220;cursor:pointer;}
+.leaflet-control-layers input{width:auto;margin:0;}
+
