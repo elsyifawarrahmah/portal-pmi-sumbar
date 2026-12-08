@@ -139,3 +139,14 @@ Pesan galat menyebut alasan tiap server (mis. "rate_limited" = terlalu banyak pe
 3. Siswa scan QR, lalu di formulir mengetik nama sekolahnya dan memilih dari daftar (mis. ketik "smkn 2"). Datanya otomatis terhubung ke titik sekolah itu dan muncul di **Peta Sekolah**. Bila sekolahnya tidak ada di daftar, ada tombol **Sekolah saya tidak ada di daftar** untuk mengetik sendiri.
 4. Untuk kode khusus satu sekolah, pilih sekolahnya saat membuat kode; sekolah itu terkunci di formulir.
 
+---
+
+## BAGIAN 10 — Menghubungkan nama sekolah yang diketik pendaftar ke titik di peta
+
+Bila pendaftar mengetik nama sekolah yang berbeda dengan nama titik di peta (mis. "PNP" vs "Padang State Polytechnic"), ia muncul di kartu **Belum ada di peta** dan belum dihitung pada titik sekolah.
+1. Jalankan `supabase-migrasi-hubungkan-asal.sql` di Supabase SQL Editor (aman diulang).
+2. Di **Relawan → Peta Sekolah**, klik sekolah yang benar (di peta atau daftar), lalu tekan **Hubungkan** pada baris nama tersebut. Semua pendaftar PMI itu dengan nama ketikan yang sama (huruf besar/kecil dan spasi diabaikan) ikut terhubung, dan nama sekolahnya disamakan dengan nama di peta.
+3. Bila sekolahnya belum ada di peta, pakai **Tandai lokasi**.
+4. Nama titik hasil impor bisa diubah (mis. ke bahasa Indonesia) lewat **Pindahkan / ubah titik**.
+Supaya hal ini jarang terjadi, pakai kode QR umum: siswa memilih sekolah dari daftar di formulir, bukan mengetik.
+

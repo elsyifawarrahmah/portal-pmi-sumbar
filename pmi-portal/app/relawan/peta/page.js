@@ -294,6 +294,14 @@ export default function PetaSekolah() {
     await muatData(); setPilihId(r.data.id)
     info(`Titik sekolah disimpan.${n ? ` ${n} pendaftar lama otomatis terhubung.` : ''}`)
   }
+  // Nama sekolah yang diketik pendaftar (mis. "PNP") dihubungkan ke sekolah yang sudah ada di peta
+  async function hubungkanAsal(b) {
+    if (!terpilih || terpilih.organisasi_id !== b.organisasi_id) return
+    if (!confirm(`Hubungkan ${b.jumlah} pendaftar yang mengetik "${b.asal}" ke "${terpilih.nama}"? Nama sekolah mereka akan disamakan dengan nama di peta.`)) return
+    const { data, error } = await supabase.rpc('relawan_hubungkan_asal', { p_org: b.organisasi_id, p_asal: b.asal, p_sekolah: terpilih.id })
+    if (error) { info(error.code === '42883' || error.code === 'PGRST202' ? 'Fitur ini belum aktif. Jalankan supabase-migrasi-hubungkan-asal.sql di Supabase (SQL Editor) satu kali.' : 'Gagal menghubungkan: ' + error.message); return }
+    await muatData(); info(`${Number(data || 0)} pendaftar terhubung ke ${terpilih.nama}.`)
+  }
   async function hapusSekolah(s) {
     if (!confirm(`Hapus titik "${s.nama}" dari peta? Data pendaftar tetap tersimpan, hanya tidak lagi terhubung ke sekolah ini. Kode QR sekolah ini juga lepas dari sekolah.`)) return
     const { error } = await supabase.from('relawan_sekolah').delete().eq('id', s.id)
@@ -547,12 +555,16 @@ export default function PetaSekolah() {
             {!form && !impor && bolehTambah && belum.length > 0 && (
               <div className="pt-kartu">
                 <h3>Belum ada di peta</h3>
-                <div className="agt-sub" style={{ marginBottom: 8 }}>Nama sekolah yang diketik pendaftar tetapi belum punya titik di peta (mis. singkatan seperti "PNP"). Tekan <b>Tandai lokasi</b>, lalu cari atau klik letaknya di peta. Sekolah hasil impor tidak perlu ditandai lagi.</div>
-                <div className="pt-daftar" style={{ maxHeight: 190 }}>
+                <div className="agt-sub" style={{ marginBottom: 8 }}>Nama sekolah yang diketik pendaftar tetapi belum terhubung ke titik di peta (mis. singkatan seperti "PNP"). Ada dua cara: <b>Tandai lokasi</b> bila sekolahnya belum ada di peta, atau <b>Hubungkan</b> bila sekolahnya sudah ada (klik sekolahnya dulu di peta atau daftar).</div>
+                {terpilih && <div style={{ background: '#E8F0FE', color: '#0B3C8C', borderRadius: 9, padding: '7px 11px', fontSize: 13, marginBottom: 8 }}>Sekolah terpilih: <b>{terpilih.nama}</b></div>}
+                <div className="pt-daftar" style={{ maxHeight: 230 }}>
                   {belum.filter(b => admin || b.organisasi_id === profil?.organisasi_id).map((b, i) => (
                     <div key={i} className="pt-baris">
                       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{b.asal}</b><br /><small>{b.jumlah} pendaftar{admin ? ' · PMI ' + b.organisasi : ''}</small></span>
-                      <button className="btn btn-ghost" onClick={() => mulaiTandai({ nama: b.asal, organisasi_id: b.organisasi_id })}>Tandai lokasi</button>
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'stretch' }}>
+                        {terpilih && terpilih.organisasi_id === b.organisasi_id && bolehKelola(b.organisasi_id) && <button className="btn btn-primary" onClick={() => hubungkanAsal(b)}>Hubungkan</button>}
+                        <button className="btn btn-ghost" onClick={() => mulaiTandai({ nama: b.asal, organisasi_id: b.organisasi_id })}>Tandai lokasi</button>
+                      </span>
                     </div>
                   ))}
                 </div>
