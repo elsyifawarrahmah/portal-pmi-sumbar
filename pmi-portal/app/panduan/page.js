@@ -3,7 +3,7 @@ import Sidebar from '@/components/Sidebar'
 const BAGIAN = [
   ['Memasang di HP', ['Buka menu “Pasang di HP”.', 'Android: buka di Chrome, tekan “Pasang sekarang”, atau ⋮ lalu “Tambahkan ke layar utama”.', 'iPhone: buka di Safari, tekan Bagikan, lalu “Tambah ke Layar Utama”.']],
   ['Masuk pertama kali', ['Isi email dan sandi sementara, lalu tekan “Masuk”.', 'Buka “Profil Saya”, lalu ganti sandi.']],
-  ['Fungsi menu', ['Dashboard: ringkasan relawan.', 'Data Relawan: rekap jumlah relawan.', 'Anggota & Verifikasi: periksa, tambah, dan setujui relawan.', 'Peta Sekolah: data dan titik sekolah.', 'Pendaftaran QR: buat kode QR pendaftaran.', 'Operator: lihat dan tambah operator daerah sendiri.']],
+  ['Fungsi menu', ['Dashboard: ringkasan relawan.', 'Data Relawan: rekap jumlah relawan.', 'Anggota & Verifikasi: periksa, tambah, dan setujui relawan.', 'Peta Sekolah: data dan titik sekolah.', 'Pendaftaran QR: buat kode QR pendaftaran.', 'Operator: lihat dan tambah operator daerah sendiri.', 'Daftar Markas: isi Kepala Markas dan staf.']],
   ['Menerima pendaftar lewat QR', ['Buka “Pendaftaran QR” dan buat kode untuk PMI Anda.', 'Bagikan kodenya. Calon relawan mengisi formulir tanpa akun.', 'Buka “Anggota & Verifikasi”, periksa, lalu setujui atau tolak.', 'PMI Provinsi langsung dapat memantau datanya.']],
   ['Menambah dan mengunduh data', ['Tambah relawan: tekan “+ Tambah Manual” di “Anggota & Verifikasi”.', 'Unduh data: pilih saringan bila perlu, lalu tekan “Unduh Excel”.']],
   ['Keamanan', ['Jangan membagikan sandi. Setiap operator memakai akun sendiri.', 'Data relawan adalah data pribadi. Jangan sebarkan file Excel sembarangan.', 'Tekan “Keluar” jika memakai perangkat orang lain.']],

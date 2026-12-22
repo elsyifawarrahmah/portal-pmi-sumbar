@@ -8,6 +8,7 @@ import Sidebar from '@/components/Sidebar'
 import Ikon from '@/components/Ikon'
 import EditorPengurus from '@/components/EditorPengurus'
 import UnitPanel from '@/components/UnitPanel'
+import DaftarMarkas from '@/components/DaftarMarkas'
 import { statusMasaBakti, kelompokkanJabatan, pecahBaris } from '@/lib/organisasi'
 
 const WARNA = { hijau: { background: 'var(--stock-bg)', color: 'var(--stock)' }, kuning: { background: 'var(--gold-bg)', color: 'var(--gold)' }, merah: { background: '#FBE7E7', color: '#B3261E' } }
@@ -132,6 +133,8 @@ export default function OrganisasiDetailPage() {
             </button>
           ))}
         </div>
+
+        {tab === 'markas' && <DaftarMarkas orgId={org.id} />}
 
         {/* ===== KEPENGURUSAN ===== */}
         {tab === 'kepengurusan' && (
