@@ -41,7 +41,7 @@ export default function PasangNotif() {
     } catch { setPesan('Notifikasi belum bisa diaktifkan. Coba lagi nanti.') }
   }
 
-  if (tutup || path === '/login' || path.startsWith('/daftar') || !(ajak || bisaNotif || ios)) return null
+  if (tutup || path === '/login' || path === '/pasang' || path.startsWith('/daftar') || !(ajak || bisaNotif || ios)) return null
   return (
     <div style={{ position: 'fixed', right: 12, bottom: 84, zIndex: 60, maxWidth: 280, background: '#fff', color: '#222', borderRadius: 14, padding: 12, boxShadow: '0 6px 24px rgba(0,0,0,.18)', display: 'grid', gap: 8, fontSize: 13 }}>
       {ajak && <button className="btn btn-primary" onClick={async () => { ajak.prompt(); await ajak.userChoice; setAjak(null) }}>Pasang di HP</button>}

@@ -66,6 +66,7 @@ export default function LoginPage() {
             {loading ? 'Memproses...' : (mode==='signin' ? 'Masuk' : 'Daftar')}
           </button>
         </form>
+        <div style={{textAlign:'center',marginTop:14,fontSize:14}}><a href="/pasang" style={{color:'var(--pmi-red)',fontWeight:700}}>Pasang di layar HP</a></div>
         <div style={{textAlign:'center',marginTop:16,fontSize:12.5}}>
           {mode==='signin' ? (
             <>Belum punya akun? <a href="#" onClick={e=>{e.preventDefault();setMode('signup');setError('')}} style={{color:'var(--pmi-red)',fontWeight:600}}>Daftar di sini</a></>

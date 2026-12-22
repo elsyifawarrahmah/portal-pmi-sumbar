@@ -185,6 +185,7 @@ export default function Sidebar() {
         ))}
       </div>
       <div className="sidebar-foot">
+        <Link href="/pasang" style={{display:'block',color:'inherit',fontWeight:700,marginBottom:8,textAlign:'center'}}>Pasang di HP</Link>
         <button onClick={handleLogout} className="btn btn-ghost" style={{width:'100%',marginBottom:8}}>Keluar</button>
         Data tersimpan di database resmi PMI Sumbar.
       </div>
