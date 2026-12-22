@@ -31,7 +31,10 @@ export async function middleware(request) {
   // Jadwal backup dari Vercel Cron tidak membawa sesi login; rutenya sendiri yang memeriksa kunci rahasia (CRON_SECRET) atau admin
   const isCron = request.nextUrl.pathname === '/api/backup/harian'
 
-  if (!user && !isLoginPage && !isPublic && !isCron) {
+  // Webhook notifikasi diperiksa dengan kunci rahasia di rutenya sendiri
+  const isWebhook = request.nextUrl.pathname === '/api/notif' && request.method === 'POST'
+
+  if (!user && !isLoginPage && !isWebhook && !isPublic && !isCron) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
   if (user && isLoginPage) {
