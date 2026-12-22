@@ -104,6 +104,11 @@ export async function ambilSekolahOsm(relId, { batasMs = 60000 } = {}) {
     })))
     return ubahElemen(elemen)
   } catch (e) {
+    // Cadangan: minta server portal mengambilkan datanya
+    try {
+      const j = await ambilJson('/api/sekolah?rel=' + Number(relId), {}, 58000)
+      if (Array.isArray(j.elements)) return ubahElemen(j.elements)
+    } catch (x) {}
     throw new Error('Server data peta tidak dapat diambil (' + alasan.join(' | ') + '). Coba lagi beberapa menit lagi, atau pakai impor dari berkas Excel/CSV.')
   } finally { clearTimeout(timer); kendali.abort() }
 }
