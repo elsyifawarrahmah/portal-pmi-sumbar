@@ -8,6 +8,7 @@ export default function DaftarMarkas({ orgId, bisaUbah }) {
   const [rows, setRows] = useState([])
   const [f, setF] = useState({ jabatan: 'Staf', nama: '', tugas: '' })
   const [pesan, setPesan] = useState('')
+  const [buka, setBuka] = useState(null)
 
   async function muat() {
     let q = supabase.from('pmi_markas_staf').select('*, pmi_organisasi(nama, urut)').order('jabatan').order('created_at')
@@ -45,24 +46,29 @@ export default function DaftarMarkas({ orgId, bisaUbah }) {
           </form>
         )}
         {rows.length === 0 && <div style={{ textAlign: 'center', padding: 24, border: '1px dashed var(--line)', borderRadius: 14 }}>Belum ada Kepala Markas atau staf yang diisi.</div>}
-        {['Kepala Markas', 'Staf'].map(j => {
-          const isi = rows.filter(r => r.jabatan === j)
-          const kepala = j === 'Kepala Markas'
-          return isi.length > 0 && (
-            <div key={j} style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginBottom: 8 }}>{j} · {isi.length} orang</div>
-              <div style={{ display: 'grid', gridTemplateColumns: kepala ? '1fr' : 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
-                {isi.map(r => (
-                  <div key={r.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 14, borderRadius: 14, border: '1px solid var(--line)', borderLeft: '5px solid #8B1024', background: kepala ? '#FBECEE' : '#fff', color: '#1B1715' }}>
-                    <div aria-hidden="true" style={{ width: kepala ? 56 : 44, height: kepala ? 56 : 44, flexShrink: 0, borderRadius: '50%', background: '#8B1024', color: '#fff', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{r.nama.trim().split(/\s+/).slice(0, 2).map(k => k[0]).join('').toUpperCase()}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: kepala ? 18 : 15 }}>{r.nama}</div>
-                      <div style={{ fontSize: 13, color: '#6B6460' }}>{r.tugas || r.jabatan}{!orgId ? ' · ' + (r.pmi_organisasi?.nama || '') : ''}</div>
-                    </div>
-                    {bisaUbah && <button type="button" className="btn btn-ghost" onClick={() => hapus(r)}>Hapus</button>}
+        {rows.map(r => {
+          const terbuka = buka === r.id
+          const inisial = r.nama.trim().split(/\s+/).slice(0, 2).map(k => k[0]).join('').toUpperCase()
+          return (
+            <div key={r.id} style={{ borderTop: '1px dashed var(--line)' }}>
+              <button type="button" onClick={() => setBuka(terbuka ? null : r.id)} aria-expanded={terbuka} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, width: '100%', alignItems: 'center', padding: '14px 0', background: 'none', border: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' }}>
+                <span style={{ flex: '1 1 160px', fontWeight: 600, color: 'var(--ink-soft)' }}>{r.jabatan}</span>
+                <span style={{ flex: '2 1 200px', fontWeight: r.jabatan === 'Kepala Markas' ? 700 : 500 }}>{r.nama}</span>
+                <span style={{ color: '#8B1024', fontSize: 13, fontWeight: 700 }}>{terbuka ? 'Tutup ▴' : 'Lihat ▾'}</span>
+              </button>
+              {terbuka && (
+                <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', padding: 16, marginBottom: 14, borderRadius: 14, background: '#FBECEE', color: '#1B1715' }}>
+                  <div aria-hidden="true" style={{ width: 64, height: 64, borderRadius: '50%', background: '#8B1024', color: '#fff', fontWeight: 700, fontSize: 20, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{inisial}</div>
+                  <div style={{ flex: 1, minWidth: 180, lineHeight: 1.7 }}>
+                    <div style={{ fontWeight: 700, fontSize: 18 }}>{r.nama}</div>
+                    <div>Jabatan: {r.jabatan}</div>
+                    <div>Bagian / tugas: {r.tugas || 'belum diisi'}</div>
+                    <div>PMI: {r.pmi_organisasi?.nama || '-'}</div>
+                    <div>Diisi pada: {new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
                   </div>
-                ))}
-              </div>
+                  {bisaUbah && <button type="button" className="btn btn-ghost" onClick={() => hapus(r)}>Hapus</button>}
+                </div>
+              )}
             </div>
           )
         })}
