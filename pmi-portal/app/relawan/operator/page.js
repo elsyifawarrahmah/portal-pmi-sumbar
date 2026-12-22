@@ -96,9 +96,8 @@ export default function Operator() {
             {hasil && <div className="poster-pesan" style={{ marginTop: 12 }}>Operator dibuat untuk <b>PMI {hasil.org}</b>. Berikan data masuk ini kepada yang bersangkutan dan minta ia mengganti kata sandinya:<br /><b>Email:</b> {hasil.email} &nbsp; <b>Kata sandi sementara:</b> {hasil.password}</div>}
             {tanpaKunci && (
               <div className="pl-warn" style={{ marginTop: 12, display: 'block' }}>
-                <b>Pembuatan akun otomatis belum aktif</b> karena kunci layanan Supabase belum dipasang di server. Ada dua cara:
+                <b>Pembuatan akun otomatis belum aktif</b> karena kunci layanan Supabase belum dipasang di server. Caranya:
                 <ol style={{ margin: '6px 0 0', paddingLeft: 20 }}>
-                  <li><b>Tanpa pengaturan tambahan:</b> minta calon operator membuka halaman login lalu menekan &quot;Daftar di sini&quot;. Setelah akunnya muncul di tabel di bawah (tab &quot;Semua akun&quot;), ubah perannya menjadi <b>Operator</b> dan pilih PMI-nya.</li>
                   <li><b>Otomatis:</b> di Vercel (Settings, Environment Variables) tambahkan <code>SUPABASE_SERVICE_ROLE_KEY</code> berisi kunci &quot;service_role&quot; dari Supabase (Project Settings, API), lalu Redeploy. Kunci ini rahasia, jangan dibagikan.</li>
                 </ol>
               </div>
