@@ -67,13 +67,7 @@ export default function LoginPage() {
           </button>
         </form>
         <div style={{textAlign:'center',marginTop:14,fontSize:14}}><a href="/pasang" style={{color:'var(--pmi-red)',fontWeight:700}}>Pasang di layar HP</a></div>
-        <div style={{textAlign:'center',marginTop:16,fontSize:12.5}}>
-          {mode==='signin' ? (
-            <>Belum punya akun? <a href="#" onClick={e=>{e.preventDefault();setMode('signup');setError('')}} style={{color:'var(--pmi-red)',fontWeight:600}}>Daftar di sini</a></>
-          ) : (
-            <>Sudah punya akun? <a href="#" onClick={e=>{e.preventDefault();setMode('signin');setError('')}} style={{color:'var(--pmi-red)',fontWeight:600}}>Masuk di sini</a></>
-          )}
-        </div>
+        <div style={{textAlign:'center',marginTop:12,fontSize:12.5}}>Akun dibuat oleh admin atau operator PMI.</div>
       </div>
     </div>
   )
