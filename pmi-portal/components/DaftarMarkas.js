@@ -44,13 +44,28 @@ export default function DaftarMarkas({ orgId, bisaUbah }) {
             <button className="btn btn-primary" style={{ marginBottom: 14 }}>Tambah</button>
           </form>
         )}
-        {rows.length === 0 && <div>Belum ada data.</div>}
-        {rows.map(r => (
-          <div key={r.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line)' }}>
-            <div style={{ flex: 1 }}><b>{r.nama}</b><div style={{ fontSize: 13 }}>{r.jabatan}{r.tugas ? ' · ' + r.tugas : ''}{!orgId ? ' · ' + (r.pmi_organisasi?.nama || '') : ''}</div></div>
-            {bisaUbah && <button type="button" className="btn btn-ghost" onClick={() => hapus(r)}>Hapus</button>}
-          </div>
-        ))}
+        {rows.length === 0 && <div style={{ textAlign: 'center', padding: 24, border: '1px dashed var(--line)', borderRadius: 14 }}>Belum ada Kepala Markas atau staf yang diisi.</div>}
+        {['Kepala Markas', 'Staf'].map(j => {
+          const isi = rows.filter(r => r.jabatan === j)
+          const kepala = j === 'Kepala Markas'
+          return isi.length > 0 && (
+            <div key={j} style={{ marginTop: 16 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginBottom: 8 }}>{j} · {isi.length} orang</div>
+              <div style={{ display: 'grid', gridTemplateColumns: kepala ? '1fr' : 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
+                {isi.map(r => (
+                  <div key={r.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 14, borderRadius: 14, border: '1px solid var(--line)', borderLeft: '5px solid #8B1024', background: kepala ? '#FBECEE' : '#fff', color: '#1B1715' }}>
+                    <div aria-hidden="true" style={{ width: kepala ? 56 : 44, height: kepala ? 56 : 44, flexShrink: 0, borderRadius: '50%', background: '#8B1024', color: '#fff', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{r.nama.trim().split(/\s+/).slice(0, 2).map(k => k[0]).join('').toUpperCase()}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: kepala ? 18 : 15 }}>{r.nama}</div>
+                      <div style={{ fontSize: 13, color: '#6B6460' }}>{r.tugas || r.jabatan}{!orgId ? ' · ' + (r.pmi_organisasi?.nama || '') : ''}</div>
+                    </div>
+                    {bisaUbah && <button type="button" className="btn btn-ghost" onClick={() => hapus(r)}>Hapus</button>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

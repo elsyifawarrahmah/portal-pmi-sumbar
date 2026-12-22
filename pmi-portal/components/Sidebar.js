@@ -81,7 +81,7 @@ export default function Sidebar() {
   // Operator PMI kab/kota hanya mengakses bagian Relawan. Operator PMI Provinsi melihat semua menu seperti admin.
   // Menu "Operator" untuk admin dan operator (operator kab/kota hanya menambah operator PMI-nya).
   const operatorTerbatas = peranSaya === 'operator' && jenisOrgSaya !== 'provinsi'
-  const menuTampil = (operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan' || m.href === '/markas' || m.grup === 'Relawan') : MENU)
+  const menuTampil = (operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan' || m.href === '/markas' || m.grup === 'Relawan') : MENU.filter(m => m.href !== '/markas'))
     .map(m => m.grup ? { ...m, items: m.items.filter(i => !i.pengelola || peranSaya === 'admin' || peranSaya === 'operator') } : m)
 
   // Ingat posisi scroll menu & status menu tertutup antar halaman, pastikan menu aktif terlihat
