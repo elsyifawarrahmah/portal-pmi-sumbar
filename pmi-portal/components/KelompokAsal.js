@@ -6,7 +6,7 @@ import { kunciSekolah as kunci } from '@/lib/cocokSekolah'
 
 // "SMKN 1 Payakumbuh", "smk n 1 payakumbuh", dan "SMK Negeri 1 Payakumbuh" dianggap sama
 
-export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi, bolehKelola, uid }) {
+export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi, bolehKelola, uid, onUbah }) {
   const supabase = createClient()
   const [grup, setGrup] = useState([])
   const [buka, setBuka] = useState('')
@@ -17,7 +17,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
     if (!window.confirm(`Setujui ${daftar.length} pendaftar dari ${nama}? Pastikan nama-namanya sudah dicek.`)) return
     const { error } = await supabase.from('relawan_anggota').update({ status: 'aktif', diverifikasi_oleh: uid, diverifikasi_at: new Date().toISOString() }).in('id', daftar.map(r => r.id)).eq('status', 'menunggu')
     if (error) return window.alert('Gagal menyetujui: ' + error.message)
-    window.location.reload()
+    setUlang(n => n + 1); onUbah?.()
   }
 
   useEffect(() => {

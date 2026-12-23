@@ -8,6 +8,7 @@ export default function DaftarMarkas({ orgId, bisaUbah }) {
   const [rows, setRows] = useState([])
   const [f, setF] = useState({ jabatan: 'Staf', nama: '', tugas: '' })
   const [pesan, setPesan] = useState('')
+  const [ubah, setUbah] = useState(null)
   const [buka, setBuka] = useState(null)
 
   async function muat() {
@@ -24,6 +25,12 @@ export default function DaftarMarkas({ orgId, bisaUbah }) {
     const { error } = await supabase.from('pmi_markas_staf').insert({ organisasi_id: orgId, jabatan: f.jabatan, nama: f.nama.trim(), tugas: f.tugas.trim() || null })
     if (error) return setPesan('Gagal menyimpan: ' + error.message)
     setF({ jabatan: 'Staf', nama: '', tugas: '' }); setPesan(''); muat()
+  }
+  async function simpanUbah(e) {
+    e.preventDefault()
+    const { data, error } = await supabase.from('pmi_markas_staf').update({ jabatan: ubah.jabatan, nama: ubah.nama.trim(), tugas: (ubah.tugas || '').trim() || null }).eq('id', ubah.id).select('id')
+    if (error || !data?.length) return setPesan('Gagal menyimpan: ' + (error?.message || 'tidak ada izin.'))
+    setUbah(null); setPesan(''); muat()
   }
   async function hapus(r) {
     if (!window.confirm('Hapus ' + r.nama + '?')) return
@@ -66,7 +73,15 @@ export default function DaftarMarkas({ orgId, bisaUbah }) {
                     <div>PMI: {r.pmi_organisasi?.nama || '-'}</div>
                     <div>Diisi pada: {new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
                   </div>
-                  {bisaUbah && <button type="button" className="btn btn-ghost" onClick={() => hapus(r)}>Hapus</button>}
+                  {bisaUbah && <><button type="button" className="btn btn-ghost" onClick={() => setUbah({ ...r, tugas: r.tugas || '' })}>Ubah</button><button type="button" className="btn btn-ghost" onClick={() => hapus(r)}>Hapus</button></>}
+                  {ubah?.id === r.id && (
+                    <form onSubmit={simpanUbah} style={{ width: '100%' }}>
+                      <div className="field"><label>Jabatan</label><select value={ubah.jabatan} onChange={e => setUbah({ ...ubah, jabatan: e.target.value })}><option>Kepala Markas</option><option>Staf</option></select></div>
+                      <div className="field"><label>Nama lengkap</label><input required minLength={2} maxLength={100} value={ubah.nama} onChange={e => setUbah({ ...ubah, nama: e.target.value })} /></div>
+                      <div className="field"><label>Bagian / tugas</label><input value={ubah.tugas} onChange={e => setUbah({ ...ubah, tugas: e.target.value })} /></div>
+                      <button className="btn btn-primary">Simpan</button> <button type="button" className="btn btn-ghost" onClick={() => setUbah(null)}>Batal</button>
+                    </form>
+                  )}
                 </div>
               )}
             </div>

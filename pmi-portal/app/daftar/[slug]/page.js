@@ -51,7 +51,7 @@ function Formulir() {
   const daftarSek = Array.isArray(info?.daftar_sekolah) ? info.daftar_sekolah : []
   const pakaiDaftar = !asalTerkunci && daftarSek.length > 0
   const katakunci = norm(cariSek).split(' ').filter(Boolean)
-  const cocok = katakunci.length && norm(cariSek).length >= 2 ? daftarSek.filter(x => { const n = norm(x.nama); return katakunci.every(k => n.includes(k)) }).slice(0, 8) : []
+  const cocok = katakunci.length && norm(cariSek).length >= 2 ? daftarSek.filter(x => { const n = norm(x.nama); return katakunci.every(k => n.includes(k)) }) : daftarSek
   const sekolahDipilih = daftarSek.find(x => x.id === sekolahId)
   const org = info && info.nama ? { nama: info.nama } : null
 
@@ -152,9 +152,9 @@ function Formulir() {
               </>
             ) : (
               <>
-                <input value={cariSek} onChange={e => setCariSek(e.target.value)} autoComplete="off" placeholder="Ketik nama sekolah, mis. SMKN 1" aria-label="Cari nama sekolah" />
+                <input value={cariSek} onChange={e => setCariSek(e.target.value)} autoComplete="off" placeholder="Cari, atau pilih dari daftar di bawah" aria-label="Cari nama sekolah" />
                 {cocok.length > 0 && (
-                  <div className="dft-pilih" role="listbox" style={{ flexDirection: 'column', marginTop: 8 }}>
+                  <div className="dft-pilih" role="listbox" style={{ flexDirection: 'column', flexWrap: 'nowrap', marginTop: 8, maxHeight: 280, overflowY: 'auto' }}>
                     {cocok.map(x => <button type="button" role="option" key={x.id} className="dft-chip" onClick={() => { setSekolahId(x.id); set('asal', x.nama); setCariSek('') }}><b>{x.nama}</b></button>)}
                   </div>
                 )}

@@ -1,4 +1,5 @@
 'use client'
+import LencanaPesan from '@/components/LencanaPesan'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -178,13 +179,13 @@ export default function Sidebar() {
             </button>
             <div className="nav-sub">
               {m.items.map(i => (
-                <Link key={i.href} href={i.href} className={path === i.href ? 'active' : ''}>{i.label}</Link>
+                <Link key={i.href} href={i.href} className={path === i.href ? 'active' : ''}>{i.label}{i.href === '/pesan' && <LencanaPesan />}</Link>
               ))}
             </div>
           </div>
         ) : (
           <Link key={m.href} href={m.href} className={path === m.href || path.startsWith(m.href + '/') ? 'active' : ''}>
-            <Ikon nama={m.icon} />{m.label}
+            <Ikon nama={m.icon} />{m.label}{m.items?.some(i => i.href === '/pesan') && <LencanaPesan />}
           </Link>
         ))}
       </div>

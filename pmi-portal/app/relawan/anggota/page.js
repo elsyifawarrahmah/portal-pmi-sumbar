@@ -234,7 +234,7 @@ export default function Anggota() {
           <div style={{ display: 'flex', gap: 8, margin: '4px 0 14px' }}>
             {[['sekolah', 'Per Sekolah'], ['nama', 'Daftar Nama']].map(([k, n]) => <button key={k} type="button" aria-pressed={tampil === k} className={'btn ' + (tampil === k ? 'btn-primary' : 'btn-ghost')} style={{ flex: '1 1 0', maxWidth: 220 }} onClick={() => setTampil(k)}>{n}</button>)}
           </div>
-          {tampil === 'sekolah' && !fSekolah ? <KelompokAsal org={fOrg} jenis={fJenis} status={fStatus} cari={cari} versi={rows} bolehKelola={bolehKelola} uid={uid} namaPmi={adaBanyakOrg && !fOrg ? orgs : null} /> : <>
+          {tampil === 'sekolah' && !fSekolah ? <KelompokAsal org={fOrg} jenis={fJenis} status={fStatus} cari={cari} versi={rows} onUbah={segarkan} bolehKelola={bolehKelola} uid={uid} namaPmi={adaBanyakOrg && !fOrg ? orgs : null} /> : <>
           <div className="agt-bar">
             <span>{total.toLocaleString('id-ID')} data{total > 0 ? ` · menampilkan ${dariNo.toLocaleString('id-ID')}–${sampaiNo.toLocaleString('id-ID')}` : ''}</span>
             <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -269,7 +269,7 @@ export default function Anggota() {
                           {r.status === 'menunggu' && <button className="btn btn-ghost" onClick={() => ubahStatus(r, 'ditolak')}>Tolak</button>}
                           {r.status === 'aktif' && <button className="btn btn-ghost" onClick={() => ubahStatus(r, 'nonaktif')}>Nonaktifkan</button>}
                           <button className="btn btn-ghost" style={{ color: '#B3261E' }} onClick={() => hapus(r)}>Hapus</button>
-                          <UbahAnggota r={r} onSelesai={() => window.location.reload()} />
+                          <UbahAnggota r={r} onSelesai={segarkan} />
                         </div>
                       ) : <div className="agt-sub">Hanya dapat dilihat (data milik PMI lain).</div>}
                     </div>

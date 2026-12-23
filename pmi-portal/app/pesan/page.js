@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
 import Sidebar from '@/components/Sidebar'
+import { ruangTerakhir } from '@/components/LencanaPesan'
 
 export default function Pesan() {
   const supabase = createClient()
@@ -12,6 +13,7 @@ export default function Pesan() {
   const [daftar, setDaftar] = useState([])
   const [isi, setIsi] = useState('')
   const [galat, setGalat] = useState('')
+  const [akhir, setAkhir] = useState(new Map())
 
   useEffect(() => {
     (async () => {
@@ -31,6 +33,16 @@ export default function Pesan() {
     if (error) return setGalat('Pesan belum bisa dimuat: ' + error.message)
     setGalat(''); setDaftar(data.reverse())
   }
+  async function muatRuang() {
+    const { data, error } = await supabase.from('pmi_pesan').select('organisasi_id, dari_prov, isi, id').order('id', { ascending: false }).limit(1000)
+    if (!error) setAkhir(ruangTerakhir(data))
+  }
+  useEffect(() => {
+    if (!prov) return
+    muatRuang()
+    const t = setInterval(muatRuang, 8000)
+    return () => clearInterval(t)
+  }, [prov])
   useEffect(() => {
     if (!org) return
     setDaftar([]); muat()
@@ -44,14 +56,25 @@ export default function Pesan() {
     if (!teks) return
     const { error } = await supabase.from('pmi_pesan').insert({ organisasi_id: org, isi: teks })
     if (error) return setGalat('Pesan gagal terkirim: ' + error.message)
-    setIsi(''); muat()
+    setIsi(''); muat(); if (prov) muatRuang()
   }
 
   return (
     <div className="app"><Sidebar /><div className="main">
       <div className="topbar"><div><h1>Pesan</h1><p className="desc">{prov ? 'Pilih daerah, lalu balas pesannya.' : 'Tanya PMI Provinsi atau laporkan data yang salah.'} Daerah lain tidak dapat membacanya.</p></div></div>
       {galat && <div className="error-box">{galat}</div>}
-      {prov && <div className="field"><label>Daerah</label><select value={org} onChange={e => setOrg(e.target.value)}>{ruang.map(o => <option key={o.id} value={o.id}>{o.nama}</option>)}</select></div>}
+      {prov && <div className="panel" style={{ marginBottom: 14, maxHeight: 280, overflowY: 'auto' }}>
+        {[...ruang].sort((a, b) => (akhir.get(b.id)?.id || 0) - (akhir.get(a.id)?.id || 0)).map(o => {
+          const m = akhir.get(o.id), perlu = m && !m.dari_prov
+          return (
+            <button key={o.id} type="button" aria-pressed={org === o.id} onClick={() => setOrg(o.id)} style={{ display: 'flex', gap: 10, width: '100%', alignItems: 'center', padding: '10px 16px', border: 0, borderBottom: '1px solid var(--line)', borderLeft: '5px solid ' + (org === o.id ? '#8B1024' : 'transparent'), background: perlu ? '#FDF0D5' : 'transparent', color: perlu ? '#1B1715' : 'inherit', cursor: 'pointer', textAlign: 'left', font: 'inherit' }}>
+              <span style={{ flex: 1, minWidth: 0 }}><b>{o.nama}</b><span style={{ display: 'block', fontSize: 13, opacity: .75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m ? (m.dari_prov ? 'Anda: ' : '') + m.isi : 'Belum ada pesan'}</span></span>
+              {perlu && <b style={{ fontSize: 12, color: '#8A5A00' }}>Perlu dibalas</b>}
+            </button>
+          )
+        })}
+      </div>}
+      {prov && org && <h3 style={{ marginBottom: 8 }}>{ruang.find(o => o.id === org)?.nama}</h3>}
       {org && <div className="panel"><div className="panel-body">
         <div style={{ maxHeight: '55vh', overflowY: 'auto', display: 'flex', flexDirection: 'column-reverse' }}>
           <div>
