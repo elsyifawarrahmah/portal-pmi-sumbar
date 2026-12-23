@@ -3,9 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
 import Sidebar from '@/components/Sidebar'
-import { labelJenis } from '@/lib/relawan'
-
-const muatGambar = src => new Promise((ok, gagal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = gagal; i.src = src })
+import { gambarKartu } from '@/lib/gambarKartu'
 
 export default function Kartu() {
   const supabase = createClient()
@@ -14,6 +12,7 @@ export default function Kartu() {
   const [pilih, setPilih] = useState(null)
   const [foto, setFoto] = useState('')
   const [gambar, setGambar] = useState('')
+  const [ttd, setTtd] = useState({ nama: '', jabatan: '' })
   const [galat, setGalat] = useState('')
   const [prov, setProv] = useState(false)
   const [nomor, setNomor] = useState('')
@@ -37,27 +36,12 @@ export default function Kartu() {
   }, [])
 
   useEffect(() => {
-    if (!pilih) return
+    setGambar('')
+    if (!pilih?.nomor_anggota) return
     let batal = false
-    ;(async () => {
-      const c = document.createElement('canvas'); c.width = 1012; c.height = 638
-      const g = c.getContext('2d')
-      g.fillStyle = '#fff'; g.fillRect(0, 0, 1012, 638)
-      g.fillStyle = '#8B1024'; g.fillRect(0, 0, 1012, 150); g.fillRect(0, 610, 1012, 28)
-      try { const logo = await muatGambar('/logo-pmi.png'), s = 110 / Math.max(logo.width, logo.height); g.fillStyle = '#fff'; g.fillRect(28, 15, 120, 120); g.drawImage(logo, 33, 20, logo.width * s, logo.height * s) } catch {}
-      g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.fillText('KARTU ANGGOTA RELAWAN', 180, 68)
-      g.font = '30px sans-serif'; g.fillText('Palang Merah Indonesia', 180, 112)
-      g.fillStyle = '#eee'; g.fillRect(50, 195, 250, 330)
-      if (foto) { const i = await muatGambar(foto), s = Math.max(250 / i.width, 330 / i.height), w = 250 / s, h = 330 / s; g.drawImage(i, (i.width - w) / 2, (i.height - h) / 2, w, h, 50, 195, 250, 330) }
-      let y = 230
-      for (const [label, isi] of [['Nama', pilih.nama_lengkap], ['Keanggotaan', labelJenis(pilih.jenis)], ['Asal', pilih.asal || '-'], ['PMI', pilih.pmi_organisasi?.nama || '-'], ['Nomor anggota', pilih.nomor_anggota || 'Belum diberikan']]) {
-        g.fillStyle = '#6B6460'; g.font = '22px sans-serif'; g.fillText(label, 340, y)
-        g.fillStyle = '#1B1715'; g.font = 'bold 32px sans-serif'; g.fillText(String(isi), 340, y + 36, 640); y += 72
-      }
-      if (!batal) setGambar(c.toDataURL('image/png'))
-    })()
+    gambarKartu(pilih, foto, ttd).then(k => { if (!batal) setGambar(k) }).catch(() => { if (!batal) setInfo('Kartu gagal dibuat.') })
     return () => { batal = true }
-  }, [pilih, foto])
+  }, [pilih, foto, ttd])
 
   async function simpanNomor(e) {
     e.preventDefault(); setInfo('')
@@ -80,8 +64,12 @@ export default function Kartu() {
         {prov && <form onSubmit={simpanNomor}><div className="field"><label>Nomor anggota (diisi Provinsi)</label><input value={nomor} maxLength={40} onChange={e => setNomor(e.target.value)} /></div><button className="btn btn-ghost" style={{ marginBottom: 12 }}>Simpan nomor</button></form>}
         {info && <div className="poster-pesan" role="status">{info}</div>}
         <div className="field"><label>Pas foto (boleh kosong)</label><input key={pilih.id} type="file" accept="image/*" onChange={e => { const x = e.target.files[0]; if (x) setFoto(URL.createObjectURL(x)) }} /></div>
-        {gambar && <><img src={gambar} alt={'Kartu ' + pilih.nama_lengkap} style={{ width: '100%', maxWidth: 506, borderRadius: 14, border: '1px solid var(--line)', display: 'block', marginBottom: 10 }} />
-          <a className="btn btn-primary" href={gambar} download={`kartu-${pilih.nama_lengkap}.png`} style={{ display: 'inline-block', textDecoration: 'none' }}>Unduh kartu</a></>}
+        {!pilih.nomor_anggota && <div className="error-box">Kartu baru bisa dibuat setelah Provinsi memberi nomor anggota.</div>}
+        {pilih.nomor_anggota && [['jabatan', 'Jabatan penanda tangan'], ['nama', 'Nama penanda tangan']].map(([k, n]) => <div className="field" key={k}><label>{n}</label><input value={ttd[k]} maxLength={60} onChange={e => setTtd({ ...ttd, [k]: e.target.value })} /></div>)}
+        {gambar && <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>{[['depan', 'Depan'], ['belakang', 'Belakang']].map(([k, n]) => <div key={k} style={{ width: '100%', maxWidth: 320 }}>
+          <img src={gambar[k]} alt={`Kartu ${n}`} style={{ width: '100%', borderRadius: 18, border: '1px solid var(--line)', display: 'block', marginBottom: 8 }} />
+          <a className="btn btn-primary" href={gambar[k]} download={`kartu-${n.toLowerCase()}-${pilih.nama_lengkap}.png`} style={{ display: 'inline-block', textDecoration: 'none' }}>Unduh {n}</a>
+        </div>)}</div>}
       </>}
     </div></div>
   )
