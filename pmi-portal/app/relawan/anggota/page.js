@@ -2,6 +2,7 @@
 // Anggota relawan yang mendaftar (lewat QR atau manual): monitor, verifikasi, dan ekspor.
 // Operator hanya melihat/mengelola relawan PMI-nya; admin dan operator Provinsi memantau semua PMI.
 // Data dimuat per halaman (50 per halaman) dengan penyaringan di server, jadi tetap ringan walau pendaftarnya ribuan.
+import KelompokAsal from '@/components/KelompokAsal'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase-browser'
@@ -222,6 +223,7 @@ export default function Anggota() {
               </span>
             </div>
           )}
+            <KelompokAsal org={fOrg} jenis={fJenis} status={fStatus} versi={rows} />
           <div className="agt-saring">
             <input className="agt-cari" placeholder="Cari nama, sekolah, atau nomor HP…" value={cari} onChange={e => setCari(e.target.value)} />
             {adaBanyakOrg && <select value={fOrg} onChange={e => setFOrg(e.target.value)}><option value="">Semua PMI</option>{orgs.map(o => <option key={o.id} value={o.id}>{o.nama}</option>)}</select>}
