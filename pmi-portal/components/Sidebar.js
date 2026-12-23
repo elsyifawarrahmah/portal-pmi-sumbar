@@ -39,6 +39,8 @@ export const MENU = [
     { href: '/relawan/peta', label: 'Peta Sekolah' },
     { href: '/relawan/pendaftaran', label: 'Pendaftaran QR' },
     { href: '/relawan/operator', label: 'Operator', pengelola: true },
+    { href: '/laporan-pmr', label: 'Laporan Pembinaan PMR', pengelola: true },
+    { href: '/kartu', label: 'Kartu Anggota', pengelola: true },
     { href: '/pesan', label: 'Pesan Provinsi & Daerah', pengelola: true },
     { href: '/ringkasan', label: 'Ringkasan Kab/Kota', pengelola: true, prov: true },
   ] },
