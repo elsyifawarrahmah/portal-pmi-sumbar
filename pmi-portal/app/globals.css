@@ -638,3 +638,4 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);}
 .leaflet-control-layers label{display:flex;align-items:center;gap:7px;margin:3px 0;text-transform:none;letter-spacing:0;font:600 13px Inter,Arial,sans-serif;color:#2A2220;cursor:pointer;}
 .leaflet-control-layers input{width:auto;margin:0;}
 
+.dft select{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:12px 13px;border:1.5px solid #E3D5D2;border-radius:12px;background:#fff;color:#1B1715;min-height:52px;}
