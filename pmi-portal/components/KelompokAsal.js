@@ -2,9 +2,9 @@
 // Pendaftar dikelompokkan per asal sekolah/instansi. Data dibatasi aturan database (operator daerah hanya daerahnya).
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
+import { kunciSekolah as kunci } from '@/lib/cocokSekolah'
 
 // "SMKN 1 Payakumbuh", "smk n 1 payakumbuh", dan "SMK Negeri 1 Payakumbuh" dianggap sama
-const kunci = s => String(s || '').toLowerCase().replace(/nege?ri/g, 'n').replace(/\bkota\b/g, '').replace(/[^a-z0-9]/g, '')
 
 export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi }) {
   const supabase = createClient()
