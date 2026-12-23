@@ -19,6 +19,7 @@ const bersih = t => String(t || '').replace(/[%,()*\\]/g, ' ').replace(/\s+/g, '
 export default function Anggota() {
   const supabase = createClient()
   const [rows, setRows] = useState([])
+  const [tampil, setTampil] = useState('sekolah')
   const [fSekolah, setFSekolah] = useState('')
   const [namaSekolah, setNamaSekolah] = useState('')
   const [total, setTotal] = useState(0)
@@ -223,13 +224,16 @@ export default function Anggota() {
               </span>
             </div>
           )}
-            <KelompokAsal org={fOrg} jenis={fJenis} status={fStatus} versi={rows} />
           <div className="agt-saring">
             <input className="agt-cari" placeholder="Cari nama, sekolah, atau nomor HP…" value={cari} onChange={e => setCari(e.target.value)} />
             {adaBanyakOrg && <select value={fOrg} onChange={e => setFOrg(e.target.value)}><option value="">Semua PMI</option>{orgs.map(o => <option key={o.id} value={o.id}>{o.nama}</option>)}</select>}
             <select value={fJenis} onChange={e => setFJenis(e.target.value)}><option value="">Semua jenis</option>{JENIS_RELAWAN.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
             <select value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">Semua status</option>{Object.entries(STATUS_RELAWAN).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
           </div>
+          <div style={{ display: 'flex', gap: 8, margin: '4px 0 14px' }}>
+            {[['sekolah', 'Per Sekolah'], ['nama', 'Daftar Nama']].map(([k, n]) => <button key={k} type="button" aria-pressed={tampil === k} className={'btn ' + (tampil === k ? 'btn-primary' : 'btn-ghost')} style={{ flex: '1 1 0', maxWidth: 220 }} onClick={() => setTampil(k)}>{n}</button>)}
+          </div>
+          {tampil === 'sekolah' && !fSekolah ? <KelompokAsal org={fOrg} jenis={fJenis} status={fStatus} cari={cari} versi={rows} namaPmi={adaBanyakOrg && !fOrg ? orgs : null} /> : <>
           <div className="agt-bar">
             <span>{total.toLocaleString('id-ID')} data{total > 0 ? ` · menampilkan ${dariNo.toLocaleString('id-ID')}–${sampaiNo.toLocaleString('id-ID')}` : ''}</span>
             <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -281,6 +285,7 @@ export default function Anggota() {
               </span>
             </div>
           )}
+          </>}
         </>}
       </div>
 

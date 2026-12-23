@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
 
 // "SMKN 1 Payakumbuh", "smk n 1 payakumbuh", dan "SMK Negeri 1 Payakumbuh" dianggap sama
-const kunci = s => String(s || '').toLowerCase().replace(/negeri/g, 'n').replace(/\bkota\b/g, '').replace(/[^a-z0-9]/g, '')
+const kunci = s => String(s || '').toLowerCase().replace(/neger?i/g, 'n').replace(/\bkota\b/g, '').replace(/[^a-z0-9]/g, '')
 
-export default function KelompokAsal({ org, jenis, status, versi }) {
+export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi }) {
   const supabase = createClient()
   const [grup, setGrup] = useState([])
   const [buka, setBuka] = useState('')
@@ -17,7 +17,7 @@ export default function KelompokAsal({ org, jenis, status, versi }) {
     ;(async () => {
       const semua = []
       for (let dari = 0; ; dari += 1000) {
-        let q = supabase.from('relawan_anggota').select('id, nama_lengkap, asal, kelas, jenis, status, no_hp').order('nama_lengkap').order('id').range(dari, dari + 999)
+        let q = supabase.from('relawan_anggota').select('id, organisasi_id, nama_lengkap, asal, kelas, jenis, status, no_hp').order('nama_lengkap').order('id').range(dari, dari + 999)
         if (org) q = q.eq('organisasi_id', org)
         if (jenis) q = jenis === 'pmr' ? q.like('jenis', 'pmr%') : q.eq('jenis', jenis)
         if (status) q = q.eq('status', status)
@@ -37,25 +37,47 @@ export default function KelompokAsal({ org, jenis, status, versi }) {
     return () => { batal = true }
   }, [org, jenis, status, versi])
 
+  const q = String(cari || '').trim().toLowerCase()
+  const tampil = grup.filter(g => !q || g.nama.toLowerCase().includes(q) || g.isi.some(r => [r.nama_lengkap, r.no_hp, r.kelas].join(' ').toLowerCase().includes(q)))
+  const pil = (teks, warna = '#8B1024', latar = '#FBECEE') => <span key={teks} style={{ padding: '3px 10px', borderRadius: 99, fontSize: 12, fontWeight: 700, color: warna, background: latar }}>{teks}</span>
+
+  if (galat) return <div className="error-box">{galat}</div>
   return (
-    <div className="panel" style={{ marginBottom: 16 }}>
-      <div className="panel-head"><h3>Kelompok per Sekolah / Instansi ({grup.length})</h3></div>
-      <div className="panel-body" style={{ maxHeight: 460, overflowY: 'auto' }}>
-        {galat && <div className="error-box">{galat}</div>}
-        {!galat && grup.length === 0 && <div>Belum ada data.</div>}
-        {grup.map(g => (
-          <div key={g.k} style={{ borderTop: '1px dashed var(--line)' }}>
-            <button type="button" aria-expanded={buka === g.k} onClick={() => setBuka(buka === g.k ? '' : g.k)} style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center', padding: '12px 0', background: 'none', border: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' }}>
-              <span style={{ flex: 1, fontWeight: 700 }}>{g.nama}</span>
-              <span style={{ fontWeight: 700, color: '#8B1024' }}>{g.isi.length} orang {buka === g.k ? '▴' : '▾'}</span>
-            </button>
-            {buka === g.k && (
-              <ol style={{ margin: '0 0 12px', padding: '10px 14px 10px 36px', borderRadius: 12, background: '#FBECEE', color: '#1B1715', lineHeight: 1.8 }}>
-                {g.isi.map(r => <li key={r.id}><b>{r.nama_lengkap}</b> · {String(r.jenis).replace('_', ' ').toUpperCase()}{r.kelas ? ' · ' + r.kelas : ''} · {r.status}{r.no_hp ? ' · ' + r.no_hp : ''}</li>)}
-              </ol>
-            )}
-          </div>
-        ))}
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ fontWeight: 700, marginBottom: 10 }}>{tampil.length} sekolah / instansi · {tampil.reduce((n, g) => n + g.isi.length, 0)} orang</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12, alignItems: 'start' }}>
+        {tampil.map(g => {
+          const terbuka = buka === g.k
+          const tunggu = g.isi.filter(r => r.status === 'menunggu').length
+          const pmi = namaPmi?.find(o => o.id === g.isi[0].organisasi_id)?.nama
+          return (
+            <div key={g.k} style={{ gridColumn: terbuka ? '1 / -1' : 'auto', border: '1px solid var(--line)', borderTop: '5px solid #8B1024', borderRadius: 14, background: '#fff', color: '#1B1715' }}>
+              <button type="button" aria-expanded={terbuka} onClick={() => setBuka(terbuka ? '' : g.k)} style={{ display: 'block', width: '100%', padding: 14, background: 'none', border: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit' }}>
+                <div style={{ fontWeight: 700, fontSize: 16 }}>{g.nama}</div>
+                {pmi && <div style={{ fontSize: 12, color: '#6B6460' }}>PMI {pmi}</div>}
+                <div style={{ fontSize: 28, fontWeight: 700, color: '#8B1024', margin: '6px 0' }}>{g.isi.length} <span style={{ fontSize: 14 }}>orang</span></div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {['pmr', 'ksr', 'tsr', 'dds'].map(j => { const n = g.isi.filter(r => String(r.jenis).startsWith(j)).length; return n ? pil(j.toUpperCase() + ' ' + n) : null })}
+                  {tunggu > 0 && pil(tunggu + ' menunggu', '#8A5A00', '#FDF0D5')}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#8B1024', marginTop: 10 }}>{terbuka ? 'Tutup ▴' : 'Lihat nama ▾'}</div>
+              </button>
+              {terbuka && (
+                <div style={{ padding: '0 14px 12px' }}>
+                  {g.isi.map((r, i) => (
+                    <div key={r.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, padding: '9px 0', borderTop: '1px dashed var(--line)' }}>
+                      <span style={{ width: 26, color: '#6B6460' }}>{i + 1}.</span>
+                      <b style={{ flex: '2 1 180px' }}>{r.nama_lengkap}</b>
+                      <span style={{ flex: '1 1 120px' }}>{String(r.jenis).replace('_', ' ').toUpperCase()}{r.kelas ? ' · ' + r.kelas : ''}</span>
+                      <span style={{ flex: '1 1 120px' }}>{r.no_hp || '-'}</span>
+                      <span style={{ textTransform: 'capitalize' }}>{r.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
     </div>
   )
