@@ -5,6 +5,7 @@
 // - Klik titik atau nama sekolah untuk melihat pendaftar, lalu buka daftar lengkap atau buat kode QR sekolah itu.
 // - Admin dan operator PMI kab/kota menandai titik sekolah PMI-nya sendiri, atau mengimpor daftar sekolah otomatis dari
 //   OpenStreetMap. Operator Provinsi hanya memantau.
+import { gabungSekolah } from '@/lib/cocokSekolah'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import 'leaflet/dist/leaflet.css'
@@ -98,7 +99,14 @@ export default function PetaSekolah() {
       setGalat(belumAda ? 'Fitur Peta Sekolah belum aktif. Jalankan supabase-migrasi-relawan-peta.sql di Supabase (SQL Editor) satu kali.' : 'Gagal memuat peta: ' + error.message)
       setSekolah([]); return
     }
-    setGalat(''); setSekolah(data || [])
+    const semua = []
+    for (let dari = 0; ; dari += 1000) {
+      const h = await supabase.from('relawan_anggota').select('id, organisasi_id, sekolah_id, asal, nama_lengkap, jenis, kelas, no_hp, status').order('nama_lengkap').order('id').range(dari, dari + 999)
+      if (h.error) { setGalat('Gagal memuat pendaftar: ' + h.error.message); setSekolah([]); return }
+      semua.push(...h.data)
+      if (h.data.length < 1000) break
+    }
+    setGalat(''); setSekolah(gabungSekolah(data || [], semua))
     const b = await supabase.rpc('relawan_asal_belum_dipetakan')
     setBelum(b.error ? [] : b.data || [])
   }
@@ -114,13 +122,10 @@ export default function PetaSekolah() {
     })()
   }, [])
 
-  // Pendaftar sekolah yang dipilih
+  // Pendaftar sekolah yang dipilih; panelnya digulir agar terlihat di HP
   useEffect(() => {
-    if (!pilihId) { setAnggota([]); return }
-    let batal = false
-    supabase.from('relawan_anggota').select('id, nama_lengkap, jenis, status, created_at').eq('sekolah_id', pilihId).order('created_at', { ascending: false }).limit(30)
-      .then(({ data }) => { if (!batal) setAnggota(data || []) })
-    return () => { batal = true }
+    setAnggota(sekolah.find(s => s.id === pilihId)?.daftar || [])
+    if (pilihId) setTimeout(() => document.getElementById('kartu-sekolah')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 400)
   }, [pilihId, sekolah])
 
   // ---------- peta ----------
@@ -517,7 +522,7 @@ export default function PetaSekolah() {
             )}
 
             {terpilih && !form && !impor && (
-              <div className="pt-kartu">
+              <div className="pt-kartu" id="kartu-sekolah">
                 <div className="agt-nama">{terpilih.nama}</div>
                 <div className="agt-sub">PMI {terpilih.organisasi}{terpilih.alamat ? ' · ' + terpilih.alamat : ''}</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0' }}>
@@ -529,18 +534,17 @@ export default function PetaSekolah() {
                   {[['PMR', terpilih.pmr], ['KSR', terpilih.ksr], ['TSR', terpilih.tsr], ['DDS', terpilih.dds]].filter(([, n]) => Number(n) > 0).map(([k, n]) => `${k} ${n}`).join(' · ') || 'Belum ada pendaftar dari sekolah ini.'}
                 </div>
                 {anggota.length > 0 && (
-                  <div className="pt-daftar" style={{ maxHeight: 220, marginBottom: 10 }}>
+                  <div className="pt-daftar" style={{ maxHeight: 360, marginBottom: 10 }}>
                     {anggota.map(a => (
                       <div key={a.id} className="pt-baris">
-                        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{a.nama_lengkap}</b><br /><small>{labelJenis(a.jenis)}</small></span>
+                        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{a.nama_lengkap}</b><br /><small>{[labelJenis(a.jenis), a.kelas, a.no_hp].filter(Boolean).join(' · ')}{!a.sekolah_id ? ' · dicocokkan dari nama sekolah' : ''}</small></span>
                         <span className="agt-chip" style={{ background: STATUS_RELAWAN[a.status]?.bg || '#EFE8E8', color: STATUS_RELAWAN[a.status]?.warna || '#4A403C' }}>{STATUS_RELAWAN[a.status]?.label || a.status}</span>
                       </div>
                     ))}
-                    {Number(terpilih.total) > anggota.length && <div className="agt-sub">Menampilkan {anggota.length} terbaru dari {terpilih.total}.</div>}
                   </div>
                 )}
                 <div className="agt-aksi">
-                  <Link className="btn btn-primary" href={`/relawan/anggota?sekolah=${terpilih.id}`}>Buka daftar & verifikasi</Link>
+                  <Link className="btn btn-primary" href="/relawan/anggota">Buka daftar & verifikasi</Link>
                   <Link className="btn btn-ghost" href={`/relawan/pendaftaran?sekolah=${terpilih.id}`}>Kode QR sekolah ini</Link>
                 </div>
                 {bolehKelola(terpilih.organisasi_id) && (
