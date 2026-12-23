@@ -2,6 +2,7 @@
 // Pendaftar dikelompokkan per asal sekolah/instansi. Data dibatasi aturan database (operator daerah hanya daerahnya).
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
+import { namaBaku } from '@/lib/sekolahResmi'
 import { kunciSekolah as kunci } from '@/lib/cocokSekolah'
 
 // "SMKN 1 Payakumbuh", "smk n 1 payakumbuh", dan "SMK Negeri 1 Payakumbuh" dianggap sama
@@ -42,7 +43,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
       const peta = {}
       for (const r of semua) {
         const k = kunci(r.asal) || '-'
-        peta[k] ||= { k, nama: String(r.asal || '').trim() || 'Asal belum diisi', isi: [] }
+        peta[k] ||= { k, nama: namaBaku(String(r.asal || '').trim()) || 'Asal belum diisi', isi: [] }
         peta[k].isi.push(r)
       }
       if (!batal) { setGalat(''); setGrup(Object.values(peta).sort((a, b) => b.isi.length - a.isi.length)) }

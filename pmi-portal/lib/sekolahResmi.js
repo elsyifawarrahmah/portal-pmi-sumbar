@@ -9,3 +9,6 @@ export function daftarPilihan(namaPmi, dariPeta) {
   if (!kunci) return dariPeta
   return RESMI[kunci].map(nama => ({ id: dariPeta.find(x => kunciSekolah(x.nama) === kunciSekolah(nama))?.id || 'resmi:' + nama, nama }))
 }
+
+// Nama baku untuk judul kelompok bila ketikannya cocok dengan daftar resmi
+export const namaBaku = ketikan => Object.values(RESMI).flat().find(n => kunciSekolah(n) === kunciSekolah(ketikan)) || ketikan
