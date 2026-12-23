@@ -303,7 +303,7 @@ export default function Anggota() {
                 <label className="pf-lebar">Nama lengkap *<input required minLength={3} value={form.nama_lengkap} onChange={e => setForm({ ...form, nama_lengkap: e.target.value })} /></label>
                 <label>No. HP/WA *<input required type="tel" value={form.no_hp} onChange={e => setForm({ ...form, no_hp: e.target.value })} /></label>
                 <label>Tanggal lahir {form.jenis.startsWith('pmr') ? '*' : ''}<input type="date" value={form.tanggal_lahir} onChange={e => setForm({ ...form, tanggal_lahir: e.target.value })} /></label>
-                <label>Asal sekolah/instansi<input value={form.asal} onChange={e => setForm({ ...form, asal: e.target.value })} /></label>
+                <label>Asal sekolah/instansi<input required value={form.asal} onChange={e => setForm({ ...form, asal: e.target.value })} /></label>
                 <label>Kelas<input value={form.kelas} onChange={e => setForm({ ...form, kelas: e.target.value })} /></label>
                 <label className="pf-lebar">Alamat<input value={form.alamat} onChange={e => setForm({ ...form, alamat: e.target.value })} /></label>
                 <label>Nama orang tua / wali <em>(wajib bila di bawah 18 th)</em><input value={form.wali_nama} onChange={e => setForm({ ...form, wali_nama: e.target.value })} /></label>

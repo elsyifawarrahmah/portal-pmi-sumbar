@@ -12,7 +12,7 @@ export const TABEL_BACKUP = [
   'logistik', 'distribusi_air', 'donasi', 'barang_keluar', 'pengadaan', 'profiles', 'layanan_kesehatan', 'kegiatan_bersih',
   'unit_perlengkapan', 'alat_kesehatan', 'pmi_organisasi', 'pmi_pengurus', 'relawan', 'pmi_unit', 'unit_dokumen',
   'pusdiklat_rencana', 'pusdiklat_jadwal', 'pusdiklat_sdm_terlatih', 'klinik_layanan', 'klinik_kapitasi', 'klinik_pasien_harian',
-  'klinik_rencana_giat', 'klinik_aktivitas', 'klinik_jadwal_petugas', 'relawan_anggota', 'relawan_qr', 'relawan_sekolah',
+  'klinik_rencana_giat', 'klinik_aktivitas', 'klinik_jadwal_petugas', 'relawan_anggota', 'relawan_qr', 'relawan_sekolah', 'pmi_markas_staf', 'pmi_pesan', 'pmi_laporan_pmr',
 ]
 
 // Tanggal menurut WIB (UTC+7), supaya backup pukul 02.00 WIB tercatat di hari yang benar

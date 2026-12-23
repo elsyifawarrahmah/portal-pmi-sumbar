@@ -11,6 +11,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
   const [grup, setGrup] = useState([])
   const [buka, setBuka] = useState('')
   const [galat, setGalat] = useState('')
+  const [ganda, setGanda] = useState([])
   const [ulang, setUlang] = useState(0)
 
   async function setujui(nama, daftar) {
@@ -25,7 +26,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
     ;(async () => {
       const semua = []
       for (let dari = 0; ; dari += 1000) {
-        let q = supabase.from('relawan_anggota').select('id, organisasi_id, nama_lengkap, asal, kelas, jenis, status, no_hp').order('nama_lengkap').order('id').range(dari, dari + 999)
+        let q = supabase.from('relawan_anggota').select('id, organisasi_id, nama_lengkap, asal, kelas, jenis, status, no_hp, tanggal_lahir').order('nama_lengkap').order('id').range(dari, dari + 999)
         if (org) q = q.eq('organisasi_id', org)
         if (jenis) q = jenis === 'pmr' ? q.like('jenis', 'pmr%') : q.eq('jenis', jenis)
         if (status) q = q.eq('status', status)
@@ -34,6 +35,10 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
         semua.push(...data)
         if (data.length < 1000) break
       }
+      const orang = {}
+      for (const r of semua) (orang[r.nama_lengkap.trim().toLowerCase().replace(/\s+/g, ' ')] ||= []).push(r)
+      const hp = r => String(r.no_hp || '').replace(/\D/g, '').replace(/^62/, '0')
+      if (!batal) setGanda(Object.values(orang).filter(g => g.some((a, i) => g.some((b, j) => i < j && ((hp(a) && hp(a) === hp(b)) || (a.tanggal_lahir && a.tanggal_lahir === b.tanggal_lahir))))))
       const peta = {}
       for (const r of semua) {
         const k = kunci(r.asal) || '-'
@@ -52,6 +57,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
   if (galat) return <div className="error-box">{galat}</div>
   return (
     <div style={{ marginBottom: 16 }}>
+      {ganda.length > 0 && <div className="error-box"><b>Kemungkinan data ganda ({ganda.length}):</b> {ganda.map(g => `${g[0].nama_lengkap} (${g.length}x)`).join(', ')}. Cek di Daftar Nama, lalu hapus yang dobel.</div>}
       <div style={{ fontWeight: 700, marginBottom: 10 }}>{tampil.length} sekolah / instansi · {tampil.reduce((n, g) => n + g.isi.length, 0)} orang</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12, alignItems: 'start' }}>
         {tampil.map(g => {

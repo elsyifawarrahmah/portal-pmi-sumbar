@@ -189,6 +189,12 @@ export default function BackupPage() {
       }))), 'Peta Sekolah')
 
       const filename = `Backup-Portal-Logistik-PMI-Sumbar-${new Date().toISOString().slice(0,10)}.xlsx`
+      // Tabel tambahan: markas, pesan, laporan PMR (foto tidak ikut, hanya nama berkasnya)
+      for (const [tabel, lembar] of [['pmi_markas_staf', 'Markas'], ['pmi_pesan', 'Pesan'], ['pmi_laporan_pmr', 'Laporan PMR']]) {
+        const h = await semua(() => supabase.from(tabel).select('*, pmi_organisasi(nama)').order('created_at'))
+        if (h.error) { window.alert(`Peringatan: data ${lembar} tidak ikut tercadang (${h.error.message}).`); continue }
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet((h.data || []).map(({ pmi_organisasi, ...r }) => ({ PMI: pmi_organisasi?.nama || '', ...r }))), lembar)
+      }
       XLSX.writeFile(wb, filename)
       catatBackup()
       if (gagal.length) alert('Backup terunduh, tetapi tabel berikut gagal dibaca penuh sehingga mungkin kurang lengkap: ' + gagal.join(', ') + '. Coba lagi atau hubungi admin.')

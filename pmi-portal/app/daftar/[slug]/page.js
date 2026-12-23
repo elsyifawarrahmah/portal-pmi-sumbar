@@ -67,6 +67,7 @@ function Formulir() {
       if (!f.waliSetuju) { setGalat('Centang pernyataan bahwa orang tua / wali sudah mengetahui dan menyetujui.'); return }
     }
     if (pakaiDaftar && !sekolahId && !(lainnya && f.asal.trim().length >= 3)) { setGalat('Pilih sekolah Anda dari daftar, atau pilih "Sekolah saya tidak ada di daftar" lalu ketik namanya.'); return }
+    if (!asalTerkunci && f.asal.trim().length < 3) { setGalat('Asal sekolah / instansi wajib diisi.'); return }
     if (!f.setuju) { setGalat('Centang kotak persetujuan di bagian bawah terlebih dahulu.'); return }
     setKirim(true)
     const { data, error } = await supabase.rpc('daftar_relawan', {
@@ -76,6 +77,7 @@ function Formulir() {
       // hanya dikirim bila sekolah dipilih dari daftar (fungsi lama tanpa parameter ini tetap bisa dipakai)
       ...(pakaiDaftar && sekolahId && !lainnya && !String(sekolahId).startsWith('resmi:') ? { p_sekolah_id: sekolahId } : {}),
     })
+    if (error?.message?.startsWith('PMI: ')) { setKirim(false); setGalat(error.message.slice(5)); return }
     setKirim(false)
     if (error) { setGalat('Tidak dapat terhubung. Periksa sinyal internet lalu coba lagi.'); return }
     if (!data?.ok) { setGalat(data?.pesan || 'Pendaftaran gagal. Silakan coba lagi.'); return }
