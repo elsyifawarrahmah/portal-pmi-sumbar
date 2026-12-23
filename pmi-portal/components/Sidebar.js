@@ -38,6 +38,7 @@ export const MENU = [
     { href: '/relawan/peta', label: 'Peta Sekolah' },
     { href: '/relawan/pendaftaran', label: 'Pendaftaran QR' },
     { href: '/relawan/operator', label: 'Operator', pengelola: true },
+    { href: '/pesan', label: 'Pesan Provinsi & Daerah', pengelola: true },
     { href: '/ringkasan', label: 'Ringkasan Kab/Kota', pengelola: true, prov: true },
   ] },
   { grup: 'Logistik', icon: 'paket', items: [
