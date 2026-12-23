@@ -117,6 +117,9 @@ export default function Dashboard() {
     </Link>
   )
 
+  // Sebelum peran diketahui jangan tampilkan dashboard Provinsi, supaya tidak berkedip
+  if (loading) return <div className="app"><Sidebar /><div className="main"><div className="kosong">Memuat…</div></div></div>
+
   if (terbatas) {
     const hit = f => agt.filter(f).length
     const tilesOp = [

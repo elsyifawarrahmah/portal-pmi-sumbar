@@ -67,6 +67,7 @@ export const MENU = [
   ] },
 ]
 
+let ingatanPeran = null // bertahan saat pindah menu
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 export default function Sidebar() {
@@ -79,12 +80,13 @@ export default function Sidebar() {
   const grupAktif = MENU.find(x => x.grup && x.items.some(i => i.href === path))?.grup
   const [buka, setBuka] = useState(grupAktif ? [grupAktif] : [])
   const navRef = useRef(null)
-  const [peranSaya, setPeranSaya] = useState('')
-  const [jenisOrgSaya, setJenisOrgSaya] = useState('')
+  const [peranSaya, setPeranSaya] = useState(ingatanPeran?.peran || '')
+  const [jenisOrgSaya, setJenisOrgSaya] = useState(ingatanPeran?.jenis || '')
+  const [tahu, setTahu] = useState(!!ingatanPeran)
   // Operator PMI kab/kota hanya mengakses bagian Relawan. Operator PMI Provinsi melihat semua menu seperti admin.
   // Menu "Operator" untuk admin dan operator (operator kab/kota hanya menambah operator PMI-nya).
   const operatorTerbatas = peranSaya === 'operator' && jenisOrgSaya !== 'provinsi'
-  const menuTampil = (operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan' || m.href === '/markas' || m.grup === 'Relawan') : MENU.filter(m => m.href !== '/markas'))
+  const menuTampil = (!tahu ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan') : operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan' || m.href === '/markas' || m.grup === 'Relawan') : MENU.filter(m => m.href !== '/markas'))
     .map(m => m.grup ? { ...m, items: m.items.filter(i => !(i.prov && operatorTerbatas)).filter(i => !i.pengelola || peranSaya === 'admin' || peranSaya === 'operator') } : m)
 
   // Ingat posisi scroll menu & status menu tertutup antar halaman, pastikan menu aktif terlihat
@@ -134,7 +136,8 @@ export default function Sidebar() {
         const { data: o } = await supabase.from('pmi_organisasi').select('jenis').eq('id', pr.organisasi_id).maybeSingle()
         jenis = o?.jenis || ''
       }
-      setJenisOrgSaya(jenis); setPeranSaya(pr?.role || '')
+      setJenisOrgSaya(jenis); setPeranSaya(pr?.role || ''); setTahu(true)
+      ingatanPeran = { peran: pr?.role || '', jenis }
     })()
   }, [])
 
@@ -153,6 +156,7 @@ export default function Sidebar() {
 
   async function handleLogout() {
     await supabase.auth.signOut()
+    ingatanPeran = null
     router.push('/login')
     router.refresh()
   }
