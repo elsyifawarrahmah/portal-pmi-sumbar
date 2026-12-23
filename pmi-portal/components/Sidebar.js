@@ -30,7 +30,6 @@ export const MENU = [
   { href: '/dashboard', label: 'Dashboard', icon: 'home' },
   { href: '/panduan', label: 'Panduan', icon: 'home' },
   { href: '/markas', label: 'Daftar Markas', icon: 'gedung' },
-  { href: '/ringkasan', label: 'Ringkasan Kab/Kota', icon: 'home' },
   { href: '/infografis', label: 'Infografis Bencana', icon: 'peta' },
   { href: '/organisasi', label: 'Organisasi', icon: 'gedung' },
   { grup: 'Relawan', icon: 'orang2', items: [
@@ -39,6 +38,7 @@ export const MENU = [
     { href: '/relawan/peta', label: 'Peta Sekolah' },
     { href: '/relawan/pendaftaran', label: 'Pendaftaran QR' },
     { href: '/relawan/operator', label: 'Operator', pengelola: true },
+    { href: '/ringkasan', label: 'Ringkasan Kab/Kota', pengelola: true, prov: true },
   ] },
   { grup: 'Logistik', icon: 'paket', items: [
     { href: '/logistik', label: 'Logistik Barang Masuk' },
@@ -83,7 +83,7 @@ export default function Sidebar() {
   // Menu "Operator" untuk admin dan operator (operator kab/kota hanya menambah operator PMI-nya).
   const operatorTerbatas = peranSaya === 'operator' && jenisOrgSaya !== 'provinsi'
   const menuTampil = (operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan' || m.href === '/markas' || m.grup === 'Relawan') : MENU.filter(m => m.href !== '/markas'))
-    .map(m => m.grup ? { ...m, items: m.items.filter(i => !i.pengelola || peranSaya === 'admin' || peranSaya === 'operator') } : m)
+    .map(m => m.grup ? { ...m, items: m.items.filter(i => !(i.prov && operatorTerbatas)).filter(i => !i.pengelola || peranSaya === 'admin' || peranSaya === 'operator') } : m)
 
   // Ingat posisi scroll menu & status menu tertutup antar halaman, pastikan menu aktif terlihat
   useIsoLayoutEffect(() => {
