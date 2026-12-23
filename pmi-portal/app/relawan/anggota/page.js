@@ -2,6 +2,7 @@
 // Anggota relawan yang mendaftar (lewat QR atau manual): monitor, verifikasi, dan ekspor.
 // Operator hanya melihat/mengelola relawan PMI-nya; admin dan operator Provinsi memantau semua PMI.
 // Data dimuat per halaman (50 per halaman) dengan penyaringan di server, jadi tetap ringan walau pendaftarnya ribuan.
+import { waktuWib } from '@/lib/waktu'
 import UbahAnggota from '@/components/UbahAnggota'
 import KelompokAsal from '@/components/KelompokAsal'
 import { useEffect, useRef, useState } from 'react'
@@ -251,6 +252,7 @@ export default function Anggota() {
                     <div style={{ minWidth: 0 }}>
                       <div className="agt-nama">{r.nama_lengkap}</div>
                       <div className="agt-sub">{[r.asal, r.kelas, umur(r.tanggal_lahir)].filter(Boolean).join(' · ') || '-'}{adaBanyakOrg ? ` · PMI ${r.pmi_organisasi?.nama || ''}` : ''}</div>
+                      <div className="agt-sub">Mendaftar: {waktuWib(r.created_at)}</div>
                     </div>
                     <div className="agt-chips"><span className="agt-chip" style={{ background: '#FDECEE', color: '#C8102E' }}>{labelJenis(r.jenis)}</span><span className="agt-chip" style={{ background: st.bg, color: st.warna }}>{st.label}</span></div>
                   </div>

@@ -2,6 +2,7 @@
 // Pendaftar dikelompokkan per asal sekolah/instansi. Data dibatasi aturan database (operator daerah hanya daerahnya).
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase-browser'
+import { waktuWib } from '@/lib/waktu'
 import { namaBaku } from '@/lib/sekolahResmi'
 import { kunciSekolah as kunci } from '@/lib/cocokSekolah'
 
@@ -27,7 +28,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
     ;(async () => {
       const semua = []
       for (let dari = 0; ; dari += 1000) {
-        let q = supabase.from('relawan_anggota').select('id, organisasi_id, nama_lengkap, asal, kelas, jenis, status, no_hp, tanggal_lahir').order('nama_lengkap').order('id').range(dari, dari + 999)
+        let q = supabase.from('relawan_anggota').select('id, organisasi_id, nama_lengkap, asal, kelas, jenis, status, no_hp, tanggal_lahir, created_at').order('nama_lengkap').order('id').range(dari, dari + 999)
         if (org) q = q.eq('organisasi_id', org)
         if (jenis) q = jenis === 'pmr' ? q.like('jenis', 'pmr%') : q.eq('jenis', jenis)
         if (status) q = q.eq('status', status)
@@ -87,6 +88,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi,
                       <span style={{ flex: '1 1 120px' }}>{String(r.jenis).replace('_', ' ').toUpperCase()}{r.kelas ? ' · ' + r.kelas : ''}</span>
                       <span style={{ flex: '1 1 120px' }}>{r.no_hp || '-'}</span>
                       <span style={{ textTransform: 'capitalize' }}>{r.status}</span>
+                      <span style={{ flexBasis: '100%', paddingLeft: 36, fontSize: 12, color: '#6B6460' }}>Mendaftar: {waktuWib(r.created_at)}</span>
                     </div>
                   ))}
                 </div>
