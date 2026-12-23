@@ -6,11 +6,19 @@ import { kunciSekolah as kunci } from '@/lib/cocokSekolah'
 
 // "SMKN 1 Payakumbuh", "smk n 1 payakumbuh", dan "SMK Negeri 1 Payakumbuh" dianggap sama
 
-export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi }) {
+export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi, bolehKelola, uid }) {
   const supabase = createClient()
   const [grup, setGrup] = useState([])
   const [buka, setBuka] = useState('')
   const [galat, setGalat] = useState('')
+  const [ulang, setUlang] = useState(0)
+
+  async function setujui(nama, daftar) {
+    if (!window.confirm(`Setujui ${daftar.length} pendaftar dari ${nama}? Pastikan nama-namanya sudah dicek.`)) return
+    const { error } = await supabase.from('relawan_anggota').update({ status: 'aktif', diverifikasi_oleh: uid, diverifikasi_at: new Date().toISOString() }).in('id', daftar.map(r => r.id)).eq('status', 'menunggu')
+    if (error) return window.alert('Gagal menyetujui: ' + error.message)
+    window.location.reload()
+  }
 
   useEffect(() => {
     let batal = false
@@ -35,7 +43,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi 
       if (!batal) { setGalat(''); setGrup(Object.values(peta).sort((a, b) => b.isi.length - a.isi.length)) }
     })()
     return () => { batal = true }
-  }, [org, jenis, status, versi])
+  }, [org, jenis, status, versi, ulang])
 
   const q = String(cari || '').trim().toLowerCase()
   const tampil = grup.filter(g => !q || g.nama.toLowerCase().includes(q) || g.isi.some(r => [r.nama_lengkap, r.no_hp, r.kelas].join(' ').toLowerCase().includes(q)))
@@ -64,6 +72,7 @@ export default function KelompokAsal({ org, jenis, status, cari, versi, namaPmi 
               </button>
               {terbuka && (
                 <div style={{ padding: '0 14px 12px' }}>
+                  {(() => { const bisa = g.isi.filter(r => r.status === 'menunggu' && bolehKelola?.(r)); return bisa.length > 0 && <button type="button" className="btn btn-primary" style={{ marginBottom: 10 }} onClick={() => setujui(g.nama, bisa)}>Setujui {bisa.length} yang menunggu</button> })()}
                   {g.isi.map((r, i) => (
                     <div key={r.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, padding: '9px 0', borderTop: '1px dashed var(--line)' }}>
                       <span style={{ width: 26, color: '#6B6460' }}>{i + 1}.</span>

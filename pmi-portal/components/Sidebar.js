@@ -30,6 +30,7 @@ export const MENU = [
   { href: '/dashboard', label: 'Dashboard', icon: 'home' },
   { href: '/panduan', label: 'Panduan', icon: 'home' },
   { href: '/markas', label: 'Daftar Markas', icon: 'gedung' },
+  { href: '/ringkasan', label: 'Ringkasan Kab/Kota', icon: 'home' },
   { href: '/infografis', label: 'Infografis Bencana', icon: 'peta' },
   { href: '/organisasi', label: 'Organisasi', icon: 'gedung' },
   { grup: 'Relawan', icon: 'orang2', items: [
