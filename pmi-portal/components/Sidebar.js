@@ -29,7 +29,8 @@ function Ikon({ nama }) {
 // Menu: tautan langsung + kelompok yang bisa dibuka/ditutup (hanya kelompok aktif yang terbuka otomatis)
 export const MENU = [
   { href: '/dashboard', label: 'Dashboard', icon: 'home' },
-  { href: '/panduan', label: 'Panduan', icon: 'home' },
+  { href: '/panduan', label: 'Panduan', icon: 'buku' },
+  { href: '/berita', label: 'Berita BMKG', icon: 'radio' },
   { href: '/markas', label: 'Daftar Markas', icon: 'gedung' },
   { href: '/infografis', label: 'Infografis Bencana', icon: 'peta' },
   { href: '/organisasi', label: 'Organisasi', icon: 'gedung' },
@@ -88,7 +89,7 @@ export default function Sidebar() {
   // Operator PMI kab/kota hanya mengakses bagian Relawan. Operator PMI Provinsi melihat semua menu seperti admin.
   // Menu "Operator" untuk admin dan operator (operator kab/kota hanya menambah operator PMI-nya).
   const operatorTerbatas = peranSaya === 'operator' && jenisOrgSaya !== 'provinsi'
-  const menuTampil = (!tahu ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan') : operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan' || m.href === '/markas' || m.grup === 'Relawan') : MENU.filter(m => m.href !== '/markas'))
+  const menuTampil = (!tahu ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan') : operatorTerbatas ? MENU.filter(m => m.href === '/dashboard' || m.href === '/panduan' || m.href === '/berita' || m.href === '/markas' || m.grup === 'Relawan') : MENU.filter(m => m.href !== '/markas'))
     .map(m => m.grup ? { ...m, items: m.items.filter(i => !(i.prov && operatorTerbatas)).filter(i => !i.pengelola || peranSaya === 'admin' || peranSaya === 'operator') } : m)
 
   // Ingat posisi scroll menu & status menu tertutup antar halaman, pastikan menu aktif terlihat

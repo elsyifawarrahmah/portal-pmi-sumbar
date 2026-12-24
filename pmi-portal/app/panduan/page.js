@@ -12,6 +12,7 @@ const BAGIAN = [
   ['Laporan Pembinaan PMR', ['Isi tanggal, sekolah, materi, jumlah peserta, dan foto bila ada.', 'Tekan “Kirim laporan”. Provinsi langsung dapat memantaunya.']],
   ['Kartu Anggota', ['Hanya untuk relawan yang sudah disetujui dan diberi nomor anggota oleh Provinsi.', 'Pilih nama, tambahkan pas foto, isi penanda tangan, lalu unduh sisi depan dan belakang.']],
   ['Pesan Provinsi & Daerah', ['Tulis pertanyaan atau laporkan data yang salah, lalu “Kirim”.', 'Angka kuning di menu berarti ada pesan yang belum dibalas.']],
+  ['Berita BMKG', ['Berisi gempa dan peringatan cuaca dari BMKG.', 'Tekan “Muat ulang” untuk data terbaru.']],
   ['Keamanan', ['Jangan membagikan sandi. Setiap operator memakai akun sendiri.', 'Data relawan adalah data pribadi. Jangan sebarkan file Excel sembarangan.', 'Tekan “Keluar” jika memakai perangkat orang lain.']],
   ['Jika ada kendala', ['Tidak bisa masuk: periksa email dan huruf besar kecil pada sandi.', 'Pendaftar tidak muncul: muat ulang halaman.', 'Notifikasi HP belum aktif, jadi periksa pendaftar secara rutin.', 'Kendala lain: hubungi admin PMI Provinsi.']],
 ]
