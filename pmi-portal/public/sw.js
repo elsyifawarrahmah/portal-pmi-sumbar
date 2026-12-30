@@ -1,5 +1,5 @@
 // PENTING: angka versi ini HARUS disamakan dengan APP_VERSION di lib/versi.js setiap kali dinaikkan.
-const APP_VERSION = 'v6'
+const APP_VERSION = 'v7'
 const CACHE = 'portal-pmi-' + APP_VERSION
 
 // Pasang versi baru secepatnya, tidak menunggu semua tab lama ditutup
