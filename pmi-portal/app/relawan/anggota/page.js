@@ -79,7 +79,7 @@ export default function Anggota() {
     const no = ++permintaan.current
     setMuat(true)
     const dari = halaman * UKURAN
-    const { data, error, count } = await kueri('*, pmi_organisasi(nama, slug)', { count: 'exact' }).range(dari, dari + UKURAN - 1)
+    const { data, error, count } = await kueri('*, pmi_organisasi(nama, slug), relawan_pelatihan(nama, pelaksana, jenis, tahun, sertifikat)', { count: 'exact' }).range(dari, dari + UKURAN - 1)
     if (no !== permintaan.current) return // ada permintaan yang lebih baru
     if (error) { setGalatMuat(galatTabel(error)); setRows([]); setTotal(0) }
     else if (!(data || []).length && halaman > 0) { setHalaman(h => Math.max(0, h - 1)); return }
@@ -166,14 +166,15 @@ export default function Anggota() {
       // Ambil semua data yang tersaring bertahap (1000 baris per permintaan)
       const semua = []
       for (let dari = 0; dari < 100000; dari += 1000) {
-        const { data, error } = await kueri('*, pmi_organisasi(nama, slug)').range(dari, dari + 999)
+        const { data, error } = await kueri('*, pmi_organisasi(nama, slug), relawan_pelatihan(nama, pelaksana, jenis, tahun, sertifikat)').range(dari, dari + 999)
         if (error) { info('Gagal mengunduh: ' + error.message); setMengekspor(false); return }
         semua.push(...(data || []))
         if ((data || []).length < 1000) break
       }
       const XLSX = await import('xlsx')
-      const aoa = [['PMI', 'Jenis', 'Status', 'Nama', 'Jenis kelamin', 'Tanggal lahir', 'Asal sekolah/instansi', 'Kelas', 'Alamat', 'No HP', 'Email', 'Gol. darah', 'Kontak darurat / orang tua-wali', 'HP darurat / orang tua-wali', 'Persetujuan orang tua/wali', 'Tanggal daftar', 'Sumber'],
-        ...semua.map(r => [r.pmi_organisasi?.nama, labelJenis(r.jenis), STATUS_RELAWAN[r.status]?.label, r.nama_lengkap, r.jenis_kelamin, r.tanggal_lahir, r.asal, r.kelas, r.alamat, r.no_hp, r.email, r.gol_darah, r.kontak_darurat_nama, r.kontak_darurat_hp, r.persetujuan_wali ? 'Ya' : (umurAngka(r.tanggal_lahir) !== null && umurAngka(r.tanggal_lahir) < 18 ? 'Belum tercatat' : '-'), new Date(r.created_at).toLocaleString('id-ID'), r.sumber])]
+      const pelatihanTeks = r => (r.relawan_pelatihan || []).map(p => `${p.nama}${p.jenis ? ' (' + p.jenis + ')' : ''}${p.pelaksana ? ' - ' + p.pelaksana : ''}${p.tahun ? ' - ' + p.tahun : ''} - sertifikat: ${p.sertifikat ? 'ada' : 'tidak ada'}`).join('; ')
+      const aoa = [['PMI', 'Jenis', 'Status', 'Nama', 'Jenis kelamin', 'Tanggal lahir', 'Asal sekolah/instansi', 'Kelas', 'Alamat', 'No HP', 'Email', 'Gol. darah', 'Kontak darurat / orang tua-wali', 'HP darurat / orang tua-wali', 'Persetujuan orang tua/wali', 'Riwayat pelatihan', 'Tanggal daftar', 'Sumber'],
+        ...semua.map(r => [r.pmi_organisasi?.nama, labelJenis(r.jenis), STATUS_RELAWAN[r.status]?.label, r.nama_lengkap, r.jenis_kelamin, r.tanggal_lahir, r.asal, r.kelas, r.alamat, r.no_hp, r.email, r.gol_darah, r.kontak_darurat_nama, r.kontak_darurat_hp, r.persetujuan_wali ? 'Ya' : (umurAngka(r.tanggal_lahir) !== null && umurAngka(r.tanggal_lahir) < 18 ? 'Belum tercatat' : '-'), pelatihanTeks(r), new Date(r.created_at).toLocaleString('id-ID'), r.sumber])]
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Relawan')
       if (adaBanyakOrg) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['PMI', 'Total', 'Menunggu', 'Aktif', 'PMR', 'KSR', 'TSR', 'DDS'], ...rekap.map(x => [x.nama, x.total, x.menunggu, x.aktif, x.pmr, x.ksr, x.tsr, x.dds])]), 'Rekap per PMI')
       XLSX.writeFile(wb, `relawan-terdaftar-${new Date().toISOString().slice(0, 10)}.xlsx`)
@@ -264,6 +265,16 @@ export default function Anggota() {
                       <div><b>Jenis kelamin:</b> {r.jenis_kelamin === 'L' ? 'Laki-laki' : r.jenis_kelamin === 'P' ? 'Perempuan' : '-'} · <b>Gol. darah:</b> {r.gol_darah || '-'}</div>
                       {(r.kontak_darurat_nama || r.kontak_darurat_hp) && <div><b>{umur(r.tanggal_lahir) && umurAngka(r.tanggal_lahir) < 18 ? 'Orang tua / wali' : 'Kontak darurat'}:</b> {r.kontak_darurat_nama} {r.kontak_darurat_hp}</div>}
                       {umurAngka(r.tanggal_lahir) !== null && umurAngka(r.tanggal_lahir) < 18 && <div><b>Persetujuan orang tua / wali:</b> {r.persetujuan_wali ? <span style={{ color: '#2D6A4F' }}>Sudah dinyatakan{r.setuju_at ? ' (' + new Date(r.setuju_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) + ')' : ''}</span> : <span style={{ color: '#B3261E' }}>Belum tercatat, hubungi wali sebelum menyetujui</span>}</div>}
+                      {(r.relawan_pelatihan || []).length > 0 && (
+                        <div style={{ marginTop: 4 }}>
+                          <b>Riwayat pelatihan:</b>
+                          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                            {r.relawan_pelatihan.map((p, i) => (
+                              <li key={i}>{p.nama}{p.jenis ? ` (${p.jenis})` : ''}{p.pelaksana ? ` · ${p.pelaksana}` : ''}{p.tahun ? ` · ${p.tahun}` : ''} · {p.sertifikat ? <span style={{ color: '#2D6A4F' }}>ada sertifikat</span> : <span style={{ color: 'var(--ink-soft)' }}>tanpa sertifikat</span>}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       <div className="agt-sub">Daftar {new Date(r.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · {r.sumber === 'qr' ? 'lewat QR' : 'input manual'}</div>
                       {kelola ? (
                         <div className="agt-aksi">

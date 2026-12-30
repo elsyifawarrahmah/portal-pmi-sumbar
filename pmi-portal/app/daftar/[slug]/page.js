@@ -11,6 +11,7 @@ import { createClient } from '@/lib/supabase-browser'
 import { JENIS_RELAWAN, labelJenis } from '@/lib/relawan'
 
 const KOSONG = { nama: '', jk: '', tgl: '', asal: '', kelas: '', alamat: '', hp: '', email: '', gol: '', dNama: '', dHp: '', setuju: false, waliSetuju: false, website: '' }
+const PELATIHAN_KOSONG = { nama: '', pelaksana: '', jenis: '', tahun: '', sertifikat: null }
 // Pencarian sekolah: setiap kata yang diketik harus ada pada nama sekolah (abaikan huruf besar/kecil dan tanda baca)
 const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const digit = t => String(t || '').replace(/[^0-9]/g, '')
@@ -30,6 +31,7 @@ function Formulir() {
   const [sekolahId, setSekolahId] = useState('')   // sekolah dipilih dari daftar
   const [cariSek, setCariSek] = useState('')
   const [lainnya, setLainnya] = useState(false)    // sekolah tidak ada di daftar, ketik sendiri
+  const [pelatihan, setPelatihan] = useState([])   // riwayat pelatihan yang pernah diikuti (boleh lebih dari satu, boleh kosong)
 
   useEffect(() => {
     supabase.rpc('info_pendaftaran', { p_slug: slug, p_kode: kode }).then(({ data, error }) => {
@@ -43,6 +45,9 @@ function Formulir() {
   }, [slug, kode])
 
   const set = (k, v) => setF(p => ({ ...p, [k]: v }))
+  const tambahPelatihan = () => setPelatihan(p => [...p, { ...PELATIHAN_KOSONG }])
+  const hapusPelatihan = i => setPelatihan(p => p.filter((_, x) => x !== i))
+  const setPel = (i, k, v) => setPelatihan(p => p.map((row, x) => x === i ? { ...row, [k]: v } : row))
   const pmr = jenis.startsWith('pmr')
   const umur = umurDari(f.tgl)
   // Di bawah 18 tahun, atau PMR yang belum mengisi tanggal lahir: data wali wajib
@@ -69,6 +74,9 @@ function Formulir() {
     if (pakaiDaftar && !sekolahId && !(lainnya && f.asal.trim().length >= 3)) { setGalat('Pilih sekolah Anda dari daftar, atau pilih "Sekolah saya tidak ada di daftar" lalu ketik namanya.'); return }
     if (!asalTerkunci && f.asal.trim().length < 3) { setGalat('Asal sekolah / instansi wajib diisi.'); return }
     if (!f.setuju) { setGalat('Centang kotak persetujuan di bagian bawah terlebih dahulu.'); return }
+    for (let i = 0; i < pelatihan.length; i++) {
+      if (pelatihan[i].nama.trim().length < 2) { setGalat(`Isi nama pelatihan pada baris ke-${i + 1}, atau hapus baris itu.`); return }
+    }
     setKirim(true)
     const { data, error } = await supabase.rpc('daftar_relawan', {
       p_slug: slug, p_kode: kode, p_jenis: jenis, p_nama: f.nama, p_jk: f.jk || null, p_tgl: f.tgl || null, p_asal: f.asal, p_kelas: f.kelas,
@@ -76,6 +84,10 @@ function Formulir() {
       p_setuju: f.setuju, p_wali_setuju: anak ? f.waliSetuju : false, p_website: f.website,
       // hanya dikirim bila sekolah dipilih dari daftar (fungsi lama tanpa parameter ini tetap bisa dipakai)
       ...(pakaiDaftar && sekolahId && !lainnya && !String(sekolahId).startsWith('resmi:') ? { p_sekolah_id: sekolahId } : {}),
+      p_pelatihan: pelatihan.filter(p => p.nama.trim().length >= 2).map(p => ({
+        nama: p.nama.trim(), pelaksana: p.pelaksana.trim(), jenis: p.jenis.trim(),
+        tahun: p.tahun ? String(p.tahun) : '', sertifikat: p.sertifikat === true,
+      })),
     })
     if (error?.message?.startsWith('PMI: ')) { setKirim(false); setGalat(error.message.slice(5)); return }
     setKirim(false)
@@ -178,6 +190,29 @@ function Formulir() {
           {anak && <p className="dft-sub" style={{ margin: '0 0 8px' }}>Pendaftar di bawah 18 tahun wajib mengisi data orang tua / wali. Nomor HP-nya harus berbeda dari nomor HP pendaftar.</p>}
           <input value={f.dNama} onChange={e => set('dNama', e.target.value)} maxLength={100} placeholder={anak ? 'Nama orang tua / wali' : 'Nama'} aria-label="Nama orang tua atau wali" required={anak} />
           <input type="tel" inputMode="tel" value={f.dHp} onChange={e => set('dHp', e.target.value)} placeholder="Nomor HP / WhatsApp" aria-label="Nomor HP orang tua atau wali" required={anak} />
+        </div>
+
+        <div className="dft-blok">
+          <div className="dft-label">Riwayat pelatihan <span style={{ fontWeight: 400, color: 'var(--ink-soft, #7A736E)' }}>(opsional, boleh lebih dari satu)</span></div>
+          {pelatihan.length === 0 && <p className="dft-sub" style={{ margin: '0 0 8px' }}>Pernah ikut pelatihan kepalangmerahan? Tambahkan di sini kalau ada.</p>}
+          {pelatihan.map((p, i) => (
+            <div key={i} style={{ border: '1px solid #E7DED9', borderRadius: 10, padding: 12, marginBottom: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <b style={{ fontSize: 13.5 }}>Pelatihan {i + 1}</b>
+                <button type="button" onClick={() => hapusPelatihan(i)} style={{ background: 'none', border: 0, color: '#B3261E', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>Hapus</button>
+              </div>
+              <input value={p.nama} onChange={e => setPel(i, 'nama', e.target.value)} maxLength={150} placeholder="Nama pelatihan (cth: Pelatihan Pertolongan Pertama)" style={{ marginBottom: 8 }} />
+              <input value={p.pelaksana} onChange={e => setPel(i, 'pelaksana', e.target.value)} maxLength={150} placeholder="Pelaksana (siapa yang mengadakan)" style={{ marginBottom: 8 }} />
+              <input value={p.jenis} onChange={e => setPel(i, 'jenis', e.target.value)} maxLength={100} placeholder="Jenis pelatihan (cth: Dasar, Lanjutan)" style={{ marginBottom: 8 }} />
+              <input type="number" inputMode="numeric" value={p.tahun} onChange={e => setPel(i, 'tahun', e.target.value)} min={1980} max={new Date().getFullYear()} placeholder="Tahun" style={{ marginBottom: 8 }} />
+              <div style={{ display: 'flex', gap: 14, fontSize: 13.5, alignItems: 'center' }}>
+                <span>Ada sertifikat?</span>
+                <label style={{ display: 'flex', gap: 5, alignItems: 'center' }}><input type="radio" name={`sert${i}`} checked={p.sertifikat === true} onChange={() => setPel(i, 'sertifikat', true)} />Ada</label>
+                <label style={{ display: 'flex', gap: 5, alignItems: 'center' }}><input type="radio" name={`sert${i}`} checked={p.sertifikat === false} onChange={() => setPel(i, 'sertifikat', false)} />Tidak ada</label>
+              </div>
+            </div>
+          ))}
+          <button type="button" className="dft-btn dft-btn-abu" onClick={tambahPelatihan} style={{ padding: '10px 15px', fontSize: 14 }}>+ Tambah riwayat pelatihan</button>
         </div>
 
         {/* jebakan untuk robot: manusia tidak melihat kolom ini */}
