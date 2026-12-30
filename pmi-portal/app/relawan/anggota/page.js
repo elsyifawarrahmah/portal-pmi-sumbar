@@ -17,6 +17,8 @@ const UKURAN = 50
 const BARU = { organisasi_id: '', jenis: 'pmr_madya', nama_lengkap: '', no_hp: '', jenis_kelamin: '', tanggal_lahir: '', asal: '', kelas: '', alamat: '', wali_nama: '', wali_hp: '', wali_setuju: false }
 const umurAngka = t => { if (!t) return null; const l = new Date(t), n = new Date(); if (isNaN(l)) return null; let a = n.getFullYear() - l.getFullYear(); if (n < new Date(n.getFullYear(), l.getMonth(), l.getDate())) a--; return a }
 const bersih = t => String(t || '').replace(/[%,()*\\]/g, ' ').replace(/\s+/g, ' ').trim()
+const pelatihanTeks = r => (r.relawan_pelatihan || []).map(p => `${p.nama}${p.jenis ? ' (' + p.jenis + ')' : ''}${p.pelaksana ? ' - ' + p.pelaksana : ''}${p.tahun ? ' - ' + p.tahun : ''} - sertifikat: ${p.sertifikat ? 'ada' : 'tidak ada'}`).join('; ')
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 export default function Anggota() {
   const supabase = createClient()
@@ -172,7 +174,6 @@ export default function Anggota() {
         if ((data || []).length < 1000) break
       }
       const XLSX = await import('xlsx')
-      const pelatihanTeks = r => (r.relawan_pelatihan || []).map(p => `${p.nama}${p.jenis ? ' (' + p.jenis + ')' : ''}${p.pelaksana ? ' - ' + p.pelaksana : ''}${p.tahun ? ' - ' + p.tahun : ''} - sertifikat: ${p.sertifikat ? 'ada' : 'tidak ada'}`).join('; ')
       const aoa = [['PMI', 'Jenis', 'Status', 'Nama', 'Jenis kelamin', 'Tanggal lahir', 'Asal sekolah/instansi', 'Kelas', 'Alamat', 'No HP', 'Email', 'Gol. darah', 'Kontak darurat / orang tua-wali', 'HP darurat / orang tua-wali', 'Persetujuan orang tua/wali', 'Riwayat pelatihan', 'Tanggal daftar', 'Sumber'],
         ...semua.map(r => [r.pmi_organisasi?.nama, labelJenis(r.jenis), STATUS_RELAWAN[r.status]?.label, r.nama_lengkap, r.jenis_kelamin, r.tanggal_lahir, r.asal, r.kelas, r.alamat, r.no_hp, r.email, r.gol_darah, r.kontak_darurat_nama, r.kontak_darurat_hp, r.persetujuan_wali ? 'Ya' : (umurAngka(r.tanggal_lahir) !== null && umurAngka(r.tanggal_lahir) < 18 ? 'Belum tercatat' : '-'), pelatihanTeks(r), new Date(r.created_at).toLocaleString('id-ID'), r.sumber])]
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Relawan')
@@ -180,6 +181,50 @@ export default function Anggota() {
       XLSX.writeFile(wb, `relawan-terdaftar-${new Date().toISOString().slice(0, 10)}.xlsx`)
       info(`${semua.length.toLocaleString('id-ID')} data diunduh.`)
     } catch (e) { info('Gagal membuat berkas Excel: ' + (e.message || e)) }
+    setMengekspor(false)
+  }
+
+  async function cetak() {
+    setMengekspor(true)
+    try {
+      const semua = []
+      for (let dari = 0; dari < 100000; dari += 1000) {
+        const { data, error } = await kueri('*, pmi_organisasi(nama, slug), relawan_pelatihan(nama, pelaksana, jenis, tahun, sertifikat)').range(dari, dari + 999)
+        if (error) { info('Gagal menyiapkan cetak: ' + error.message); setMengekspor(false); return }
+        semua.push(...(data || []))
+        if ((data || []).length < 1000) break
+      }
+      const keteranganSaring = [fOrg && orgs.find(o => o.id === fOrg)?.nama, fJenis && labelJenis(fJenis), fStatus && STATUS_RELAWAN[fStatus]?.label, cari && `cari "${cari}"`].filter(Boolean).join(' · ') || 'Semua PMI, semua jenis dan status'
+      const judulPmi = adaBanyakOrg ? (fOrg ? orgs.find(o => o.id === fOrg)?.nama : 'Provinsi Sumatera Barat') : (orgSaya?.nama || 'PMI')
+      const baris = semua.map((r, i) => `<tr>
+        <td>${i + 1}</td><td>${escHtml(r.nama_lengkap)}</td><td>${escHtml(labelJenis(r.jenis))}</td><td>${escHtml(STATUS_RELAWAN[r.status]?.label || '')}</td>
+        <td>${escHtml(adaBanyakOrg ? r.pmi_organisasi?.nama : '')}</td><td>${escHtml(r.asal || '-')}</td><td>${escHtml(r.kelas || '-')}</td><td>${escHtml(r.no_hp || '-')}</td>
+        <td>${r.tanggal_lahir ? new Date(r.tanggal_lahir).toLocaleDateString('id-ID') : '-'}</td><td>${escHtml(r.gol_darah || '-')}</td>
+        <td>${escHtml(pelatihanTeks(r) || '-')}</td><td>${new Date(r.created_at).toLocaleDateString('id-ID')}</td>
+      </tr>`).join('')
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>Daftar Relawan PMI</title><style>
+        @page{size:A4 landscape;margin:12mm}
+        body{font-family:Arial,Helvetica,sans-serif;color:#1B1715;margin:0}
+        .kop{display:flex;align-items:center;gap:14px;border-bottom:3px solid #C8102E;padding-bottom:10px;margin-bottom:14px}
+        .kop img{width:48px;height:48px}
+        .kop h1{font-size:18px;margin:0}
+        .kop p{font-size:11.5px;margin:3px 0 0;color:#444}
+        table{width:100%;border-collapse:collapse;font-size:10.5px}
+        th,td{border:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:top}
+        th{background:#F4E7E9}
+        tfoot td{border:none;padding-top:12px;font-size:10.5px;color:#666}
+      </style></head><body>
+        <div class="kop"><img src="${window.location.origin}/logo-pmi.png" alt="" />
+          <div><h1>Daftar Relawan Palang Merah Indonesia — ${escHtml(judulPmi)}</h1>
+          <p>${escHtml(keteranganSaring)} · ${semua.length.toLocaleString('id-ID')} data · dicetak ${new Date().toLocaleString('id-ID')}</p></div></div>
+        <table><thead><tr><th>No</th><th>Nama</th><th>Jenis</th><th>Status</th>${adaBanyakOrg ? '<th>PMI</th>' : ''}<th>Asal</th><th>Kelas</th><th>No HP</th><th>Tgl lahir</th><th>Gol. darah</th><th>Riwayat pelatihan</th><th>Tgl daftar</th></tr></thead>
+        <tbody>${baris}</tbody></table>
+      </body></html>`
+      const w = window.open('', '_blank')
+      if (!w) { info('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.'); setMengekspor(false); return }
+      w.document.write(html); w.document.close()
+      w.onload = () => { w.focus(); w.print() }
+    } catch (e) { info('Gagal menyiapkan cetak: ' + (e.message || e)) }
     setMengekspor(false)
   }
 
@@ -242,6 +287,7 @@ export default function Anggota() {
             <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {menungguBisa.length > 0 && <button className="btn btn-primary" onClick={setujuiSemua}>Setujui {menungguBisa.length} yang menunggu</button>}
               <button className="btn btn-ghost" onClick={unduhExcel} disabled={!total || mengekspor}>{mengekspor ? 'Menyiapkan…' : 'Unduh Excel'}</button>
+              <button className="btn btn-ghost" onClick={cetak} disabled={!total || mengekspor}>{mengekspor ? 'Menyiapkan…' : 'Cetak'}</button>
             </span>
           </div>
 

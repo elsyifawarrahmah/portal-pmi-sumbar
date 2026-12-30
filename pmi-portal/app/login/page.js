@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase-browser'
+import { APP_VERSION } from '@/lib/versi'
 
 export default function LoginPage() {
   const [mode, setMode] = useState('signin') // 'signin' | 'signup'
@@ -37,7 +38,7 @@ export default function LoginPage() {
       <div className="login-card">
         <div style={{marginBottom:18}}>
           <div className="brand-logo" style={{gap:10}}>
-            <img src="/logo-pmi.png?v=3" alt="Lambang Palang Merah Indonesia" width={52} height={52} />
+            <img src={`/logo-pmi.png?${APP_VERSION}`} alt="Lambang Palang Merah Indonesia" width={52} height={52} />
             <div className="brand-name" style={{color:'#000',fontSize:19}}>Palang<br />Merah<br />Indonesia</div>
             <div className="brand-vline" style={{color:'#000'}} />
             <div className="brand-prov" style={{color:'#000',fontSize:14.5}}>Provinsi<br />Sumatera Barat</div>

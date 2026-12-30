@@ -30,6 +30,7 @@ html,body{overscroll-behavior-y:none;}
 /* beri ruang agar tombol hamburger tidak menutupi logo */
 .sidebar:not(.collapsed) .brand{padding-top:68px;}
 .brand-logo{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}
+.brand-logo-putih{background:#fff;color:#111;border-radius:12px;padding:9px 11px;box-shadow:0 1px 3px rgba(0,0,0,.2);}
 .brand-logo img{display:block;flex-shrink:0;}
 .brand-name,.brand-prov{font-family:'Archivo Narrow','Arial Narrow',sans-serif;font-weight:700;line-height:1.02;white-space:nowrap;}
 .brand-name{font-size:15px;}

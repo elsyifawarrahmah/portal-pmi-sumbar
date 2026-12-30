@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase-browser'
 import BottomNav from '@/components/BottomNav'
+import { APP_VERSION } from '@/lib/versi'
 
 // Ikon garis (gaya seragam, warna mengikuti teks)
 export const IKON = {
@@ -159,6 +160,16 @@ export default function Sidebar() {
     return () => clearInterval(interval)
   }, [])
 
+  async function muatUlang() {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistrations?.()
+      await Promise.all((reg || []).map(r => r.update().catch(() => {})))
+      const kunci = await caches?.keys?.()
+      await Promise.all((kunci || []).map(k => caches.delete(k)))
+    } catch (e) {}
+    window.location.reload()
+  }
+
   async function handleLogout() {
     await supabase.auth.signOut()
     ingatanPeran = null
@@ -172,13 +183,13 @@ export default function Sidebar() {
       <div className={`sidebar-scrim${mobOpen ? ' show' : ''}`} onClick={() => setMobOpen(false)} aria-hidden="true" />
       <div className={`sidebar${collapsed ? ' collapsed' : ''}${mobOpen ? ' mobile-open' : ''}`}>
       <div className="brand">
-        <div className="brand-logo">
-          <img src="/logo-pmi.png?v=3" alt="Lambang Palang Merah Indonesia" width={40} height={40} />
+        <div className="brand-logo brand-logo-putih">
+          <img src={`/logo-pmi.png?${APP_VERSION}`} alt="Lambang Palang Merah Indonesia" width={40} height={40} />
           <div className="brand-name">Palang<br />Merah<br />Indonesia</div>
           <div className="brand-vline" />
           <div className="brand-prov">Provinsi<br />Sumatera Barat</div>
         </div>
-        <div style={{fontSize:10.5,opacity:.65,marginTop:10,letterSpacing:'.03em',textTransform:'uppercase'}}>Portal Data Digital</div>
+        <div style={{fontSize:10.5,opacity:.85,marginTop:10,letterSpacing:'.03em',textTransform:'uppercase'}}>Portal Data Digital Sumatera Barat</div>
       </div>
       <div className="nav" ref={navRef} onScroll={e => { try { sessionStorage.setItem('navScroll', String(e.currentTarget.scrollTop)) } catch (err) {} }}>
         {menuTampil.map(m => m.grup ? (
@@ -199,6 +210,7 @@ export default function Sidebar() {
         ))}
       </div>
       <div className="sidebar-foot">
+        <button onClick={muatUlang} className="btn btn-ghost" style={{width:'100%',marginBottom:8}}>↻ Muat ulang (versi terbaru)</button>
         <Link href="/pasang" style={{display:'block',color:'inherit',fontWeight:700,marginBottom:8,textAlign:'center'}}>Pasang di HP</Link>
         <Link href="/profil" style={{display:'block',color:'inherit',fontWeight:700,marginBottom:8,textAlign:'center'}}>Profil Saya</Link>
         <button onClick={handleLogout} className="btn btn-ghost" style={{width:'100%',marginBottom:8}}>Keluar</button>
