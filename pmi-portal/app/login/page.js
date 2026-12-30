@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase-browser'
 
@@ -12,6 +12,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const router = useRouter()
   const supabase = createClient()
+  const [sukses, setSukses] = useState(false)
+  useEffect(() => { setSukses(new URLSearchParams(window.location.search).get('reset') === 'ok') }, [])
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -46,6 +48,7 @@ export default function LoginPage() {
         <p style={{fontSize:13,color:'var(--ink-soft)',margin:'0 0 18px'}}>
           {mode==='signin' ? 'Gunakan email yang terdaftar untuk tim PMI.' : 'Akun baru otomatis hanya bisa melihat data (viewer).'}
         </p>
+        {sukses && <p role="status" style={{fontSize:13.5,fontWeight:600}}>Password sudah diganti. Silakan masuk.</p>}
         {error && <div className="error-box">{error}</div>}
         <form onSubmit={handleSubmit}>
           {mode==='signup' && (
@@ -62,6 +65,7 @@ export default function LoginPage() {
             <label>Password</label>
             <input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={6} placeholder="minimal 6 karakter" />
           </div>
+          {mode==='signin' && <div style={{textAlign:'right',margin:'-4px 0 10px',fontSize:13}}><a href="/lupa-password" style={{color:'var(--pmi-red)',fontWeight:700}}>Lupa password?</a></div>}
           <button className="btn btn-primary" style={{width:'100%',marginTop:6}} disabled={loading}>
             {loading ? 'Memproses...' : (mode==='signin' ? 'Masuk' : 'Daftar')}
           </button>
