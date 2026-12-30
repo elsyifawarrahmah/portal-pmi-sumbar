@@ -183,13 +183,13 @@ export default function Sidebar() {
       <div className={`sidebar-scrim${mobOpen ? ' show' : ''}`} onClick={() => setMobOpen(false)} aria-hidden="true" />
       <div className={`sidebar${collapsed ? ' collapsed' : ''}${mobOpen ? ' mobile-open' : ''}`}>
       <div className="brand">
-        <div className="brand-logo brand-logo-putih">
+        <div className="brand-logo">
           <img src={`/logo-pmi.png?${APP_VERSION}`} alt="Lambang Palang Merah Indonesia" width={40} height={40} />
           <div className="brand-name">Palang<br />Merah<br />Indonesia</div>
           <div className="brand-vline" />
           <div className="brand-prov">Provinsi<br />Sumatera Barat</div>
         </div>
-        <div style={{fontSize:10.5,opacity:.85,marginTop:10,letterSpacing:'.03em',textTransform:'uppercase'}}>Portal Data Digital Sumatera Barat</div>
+        <div style={{fontSize:10.5,opacity:.65,marginTop:10,letterSpacing:'.03em',textTransform:'uppercase'}}>Portal Data Digital</div>
       </div>
       <div className="nav" ref={navRef} onScroll={e => { try { sessionStorage.setItem('navScroll', String(e.currentTarget.scrollTop)) } catch (err) {} }}>
         {menuTampil.map(m => m.grup ? (
